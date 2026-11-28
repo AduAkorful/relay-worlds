@@ -1,0 +1,95 @@
+/* Pages outside a run: hub, world, how to play, your runs. */
+
+.app-shell > .sheet-veil { position: fixed; z-index: 80; padding: 16px; overflow: auto; }
+
+a.flame-button, a.quiet-button { display: inline-flex; align-items: center; text-decoration: none; }
+a.flame-button { color: var(--on-turn); }
+
+.world-pick { margin-top: 10px; max-width: 280px; }
+.world-pick select, .prose-page select {
+  font: 400 15px var(--font-ui, var(--font-mono));
+  color: var(--ink);
+  background: var(--inset);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.field-hint { margin: 0; color: var(--smoke); font-size: 13px; }
+.field-error { margin: 0; color: var(--rejected); font-size: 14px; }
+.confirming { margin: 0; color: var(--turn); font-size: 14px; }
+
+.board, .guest-shelf { margin: 48px 0 8px; }
+.board-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.board-list li {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1.4fr) auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+.board-rank { font: 500 18px/1 var(--font-ui, var(--font-mono)); color: var(--frame); }
+.board-time, .board-blocks { color: var(--smoke); font-size: 14px; }
+.board-note, .board-empty { color: var(--smoke); font-size: 14px; }
+.board-list a { color: var(--frame); }
+
+.guest-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.guest-card { display: grid; gap: 6px; padding: 16px; border: 1px dashed var(--line); border-radius: var(--radius-m); }
+.guest-card h3 { margin: 0; font: 400 22px/1.2 var(--font-display); }
+.guest-card p { margin: 0; color: var(--smoke); font-size: 14px; }
+.guest-card a { color: var(--frame); font: 400 12px var(--font-mono); }
+
+.run-row-scope { display: block; }
+.run-row-turn { color: var(--turn); font-weight: 600; }
+a.run-row { color: inherit; text-decoration: none; }
+a.run-row:hover { border-color: var(--frame-dim); }
+
+.skeleton { height: 52px; border-radius: var(--radius-m); background: var(--surface-2); }
+.skeleton--block { height: 72px; }
+.skeleton--tall { height: 180px; }
+.skeleton--room { height: 280px; }
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton { animation: skeleton-pulse 1.6s ease-in-out infinite; }
+}
+@keyframes skeleton-pulse { 50% { opacity: .45; } }
+
+.empty-block { display: grid; justify-items: start; gap: 14px; }
+.empty-block p { margin: 0; color: var(--smoke); }
+
+.prose-page main { max-width: 760px; }
+.prose-section { margin: 36px 0; display: grid; gap: 10px; }
+.prose-section h2 { margin: 0; font: 400 32px/1.1 var(--font-display); }
+.prose-section p { margin: 0; }
+.prose-section a { color: var(--frame); }
+.role-table ol, .step-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.role-table li, .step-list li { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.role-table small, .step-list small { color: var(--smoke); }
+.step-list span { font: 500 12px/1 var(--font-mono); color: var(--frame); }
+.snippet {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: var(--radius-m);
+  background: var(--inset);
+  border: 1px dashed var(--line);
+  font: 400 13px/1.5 var(--font-mono);
+  white-space: pre-wrap;
+}
+
+abbr.mono { text-decoration: none; cursor: help; }
+
+.epilogue-rank { margin: 14px 0 0; font-size: 15px; }
+.epilogue-rank a { color: var(--frame); }
+
+@container shell (max-width: 640px) {
+  .board-list li { grid-template-columns: 2rem 1fr; }
+  .board-list li > :nth-child(n + 3) { grid-column: 2; }
+  .hub main, .landing main { padding-left: 16px; padding-right: 16px; }
+}
+
+.note-veil { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: var(--vignette); }
+.note-card { width: min(420px, 100%); display: grid; gap: 12px; padding: 22px; border-radius: var(--radius-l); background: var(--surface); border: 1px solid var(--line); color: var(--ink); }
+.note-card h2 { margin: 0; font: 400 28px/1.1 var(--font-display); }
+.note-card p { margin: 0; }
+.plain-card .missing-list { margin: 0; padding-left: 18px; display: grid; gap: 6px; }

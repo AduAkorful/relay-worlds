@@ -1,0 +1,9 @@
+import { lantern } from "./lantern";
+import type { World } from "./types";
+
+/** Presentation modules. A directory world with no module is shown as coming soon. */
+export const modules: Record<string, World> = { lantern };
+
+export function presentationFor(id: string): World | undefined {
+  return modules[id];
+}

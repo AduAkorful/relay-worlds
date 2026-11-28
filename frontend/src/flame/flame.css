@@ -1,0 +1,75 @@
+.run-flame {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  --flame-scale: 1;
+  --glow-size: 1;
+}
+.run-flame__svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.run-flame__glow {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  width: 260%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%) scale(var(--glow-size));
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--turn-glow) 0%, transparent 62%);
+  animation: flame-breathe calc(var(--flicker) * 2.3) ease-in-out infinite;
+  transition: transform var(--t-move) var(--ease-settle), opacity var(--t-move);
+  pointer-events: none;
+}
+.run-flame__outer,
+.run-flame__mid,
+.run-flame__core,
+.run-flame__tongues path {
+  transform-box: view-box;
+  transform-origin: 50px 140px;
+}
+.run-flame__outer { animation: flame-sway var(--flicker) ease-in-out infinite alternate; }
+.run-flame__mid { transform: scale(0.72); animation: flame-lick calc(var(--flicker) * 0.73) ease-in-out infinite alternate; }
+.run-flame__core { transform: scale(0.42); filter: hue-rotate(var(--core-shift)); animation: flame-core calc(var(--flicker) * 0.61) ease-in-out infinite alternate; }
+.run-flame__tongues path { opacity: 0.8; animation: flame-tongue calc(var(--flicker) * 0.87) ease-in-out infinite alternate; }
+.run-flame__svg { transform: scale(var(--flame-scale)); transform-origin: 50% 93%; transition: transform var(--t-move) var(--ease-settle), filter var(--t-move); }
+
+@keyframes flame-sway {
+  0% { transform: scale(1, 1) skewX(0deg); }
+  45% { transform: scale(1.02, 1.05) skewX(-2deg); }
+  100% { transform: scale(0.98, 0.97) skewX(2deg); }
+}
+@keyframes flame-lick {
+  0% { transform: scale(0.72, 0.72) skewX(1deg); }
+  100% { transform: scale(0.7, 0.77) skewX(-3deg); }
+}
+@keyframes flame-core {
+  0% { transform: scale(0.42, 0.42); opacity: 0.95; }
+  100% { transform: scale(0.44, 0.47); opacity: 1; }
+}
+@keyframes flame-tongue {
+  0% { transform: scale(1, 0.9); opacity: 0.55; }
+  100% { transform: scale(0.92, 1.12); opacity: 0.85; }
+}
+@keyframes flame-breathe {
+  0%, 100% { opacity: 0.8; }
+  50% { opacity: 1; }
+}
+
+/* States */
+.flame--yours { --flame-scale: 1; --glow-size: 1.15; }
+.flame--partner { --flame-scale: 0.82; --glow-size: 0.8; }
+.flame--partner .run-flame__glow { opacity: 0.7; }
+.flame--idle { --flame-scale: 0.92; --glow-size: 0.9; }
+.flame--pending { --glow-size: 0.7; }
+.flame--pending .run-flame__outer,
+.flame--pending .run-flame__mid,
+.flame--pending .run-flame__core,
+.flame--pending .run-flame__tongues path { animation-duration: calc(var(--flicker) * 0.32); }
+.flame--rejected { --flame-scale: 0.62; --glow-size: 0.55; }
+.flame--rejected .run-flame__svg { filter: saturate(0.6) hue-rotate(-14deg) brightness(0.85); }
+.flame--rejected .run-flame__glow { background: radial-gradient(circle, color-mix(in srgb, var(--rejected) 40%, transparent) 0%, transparent 62%); }
+.flame--sealed { --flame-scale: 1.12; --glow-size: 1.6; }
+.flame--sealed .run-flame__glow { animation: none; opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .run-flame__outer, .run-flame__mid, .run-flame__core, .run-flame__tongues path, .run-flame__glow { animation: none !important; }
+}

@@ -1,0 +1,372 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { AppConfig } from "../config";
+import type { Progress } from "../chain/progress";
+import { parseClue, type Clue } from "../chain/clue";
+import { actingSeat, roomPaths } from "../chain/rooms";
+import { readTiers, type TierRow } from "../chain/tiers";
+import { queryString, transactionLink } from "../gno";
+import { floorKey, hexOf } from "../keys/anchor";
+import { loadPrivateKey, makeFloorKey } from "../keys/floorKey";
+import { openSecret, sealRecovery } from "../keys/seal";
+import { saveRunSecret } from "../keys/secret";
+import { floorSeed, generateCode, generateOrder, hintSentence, puzzleVersion } from "../puzzle/generate";
+import { useWorld } from "../worlds/context";
+import { matchesAnchor, readRecovery, recoveryContext, secretFor, secretId, type Recovery } from "../keys/recovery";
+import type { GuestRoom } from "../chain/directory";
+import { CodeEntry, SwitchEntry } from "../ui/FloorEntry";
+import type { TxSheet } from "../ui/SigningSheet";
+import { browserAdena, sendCall } from "../wallet/adena";
+import { hasOutstanding, remember } from "../wallet/watch";
+
+export function PlayFloor({ config, worldId, lobby, progress, seat, address, nodeDown, height, onConnect, onSheet, guests = [], needsResult = false }: {
+  config: AppConfig;
+  worldId: string;
+  lobby: string;
+  progress: Progress;
+  seat: "a" | "b";
+  address: string;
+  nodeDown: boolean;
+  height: string;
+  onConnect: () => void;
+  onSheet: (sheet: TxSheet | null) => void;
+  guests?: GuestRoom[];
+  needsResult?: boolean;
+}) {
+  const { batonNoun } = useWorld();
+  const rooms = useMemo(() => roomPaths(lobby), [lobby]);
+  const [tier, setTier] = useState<TierRow | null>(null);
+  const [recovery, setRecovery] = useState<Recovery | null>(null);
+  const [recoveryStatus, setRecoveryStatus] = useState("");
+  const [keyMissing, setKeyMissing] = useState(false);
+  const [keyRevision, setKeyRevision] = useState(0);
+  const identity = secretId(config, lobby, progress);
+  const canSign = useRef(!nodeDown);
+  canSign.current = !nodeDown;
+  const [clue, setClue] = useState<Clue | null>(null);
+  const [versionNote, setVersionNote] = useState("");
+  const [problem, setProblem] = useState("");
+  const [word, setWord] = useState("");
+  const [chosen, setChosen] = useState<number[]>([]);
+  const [blink, setBlink] = useState(false);
+  const generation = useRef(0);
+  const floor = progress.floors[progress.floor - 1];
+  const misses = progress.stage === "sequence" ? floor?.missSequence ?? 0 : floor?.missCode ?? 0;
+  const seen = useRef(misses);
+
+  useEffect(() => {
+    if (misses > seen.current) setBlink(true);
+    seen.current = misses;
+  }, [misses]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void readTiers(config, lobby, controller.signal).then((rows) => {
+      if (!controller.signal.aborted) setTier(rows.find((row) => row.id === progress.tier) ?? null);
+    }).catch(() => undefined);
+    return () => controller.abort();
+  }, [config, lobby, progress.tier]);
+
+  useEffect(() => {
+    if (!rooms || !tier || (progress.stage !== "code" && progress.stage !== "sequence")) return;
+    const controller = new AbortController();
+    void loadClue(config, rooms.signal, progress, tier, seat, identity, controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      setClue(result.clue);
+      setVersionNote(result.note);
+      setKeyMissing(result.missing === true);
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) setProblem(error instanceof Error ? error.message : "This floor could not be read.");
+    });
+    return () => controller.abort();
+  }, [config, rooms, progress, tier, seat, identity, keyRevision]);
+
+  useEffect(() => {
+    if (!progress.split || (progress.stage !== "code" && progress.stage !== "sequence")) return;
+    const controller = new AbortController();
+    void readRecovery(config, lobby, progress.runId, AbortSignal.any([controller.signal, AbortSignal.timeout(8_000)])).then((next) => {
+      if (controller.signal.aborted) return;
+      setRecovery((previous) => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
+    }).catch(() => {
+      if (!controller.signal.aborted) setRecoveryStatus("The recovery request could not be read. Waiting to retry.");
+    });
+    return () => controller.abort();
+  }, [config, lobby, progress]);
+
+  const request = recovery?.[seat];
+  const otherSeat = seat === "a" ? "b" : "a";
+  const partnerRequest = recovery?.[otherSeat];
+  useEffect(() => {
+    if (!request?.sealed || !request.sender) return;
+    let live = true;
+    void (async () => {
+      const privateKey = await loadPrivateKey(request.recipient);
+      if (!privateKey) {
+        if (live) setRecoveryStatus("This request belongs to another browser. Register a replacement here.");
+        return;
+      }
+      const secret = await openSecret(privateKey, request.sender, request.sealed, recoveryContext(identity, seat, request));
+      if (!(await matchesAnchor(secret, progress))) throw new Error("The recovered key does not match this run.");
+      if (!live) return;
+      await saveRunSecret(identity, secret);
+      if (!live) return;
+      setRecoveryStatus("Floor key recovered.");
+      setKeyRevision((revision) => revision + 1);
+    })().catch(() => {
+      if (live) setRecoveryStatus("The delivery could not be verified. Ask your partner to resend or register a replacement.");
+    });
+    return () => { live = false; };
+  }, [identity, request, seat]); // The identity includes the anchor and the run whose floor count is fixed.
+
+  useEffect(() => {
+    return () => { generation.current++; };
+  }, []);
+
+  const codeActor = actingSeat(progress.floor, "code");
+  const switchActor = actingSeat(progress.floor, "sequence");
+  const expired = budgetPassed(progress, height) && (progress.stage === "code" || progress.stage === "sequence");
+  const deadlinePassed = useRef(expired);
+  deadlinePassed.current = expired;
+  const landing = !expired && progress.stage === "code" && progress.floor > 1 && (floor?.missCode ?? 0) === 0 && (floor?.codeHeight ?? 0) === 0;
+  const hint = progress.hintLevel > 0 && clue ? hintSentence(progress.stage === "sequence" ? "sequence" : "code", progress.hintLevel, clue.word, clue.order) : "";
+  const switchCount = clue?.order.length || tier?.switches[progress.floor - 1] || 0;
+
+  if (!rooms) return <p className="room-line">This world doesn't name its rooms.</p>;
+
+  async function sign(pkg: string, func: string, args: string[], fallback: string, facts: [string, string][]) {
+    const client = browserAdena();
+    if (!client) { onConnect(); return; }
+    const mine = ++generation.current;
+    const title = actionTitle(func, args, Boolean(progress.bank.seat));
+    const shown: [string, string][] = [...facts, ["Realm call", func]];
+    onSheet({ stage: "confirm", title, facts: shown, busy: false, fallback, onSign: () => { void send(mine, pkg, func, args, fallback, shown, title); } });
+  }
+
+  async function send(mine: number, pkg: string, func: string, args: string[], fallback: string, facts: [string, string][], title: string) {
+    if (generation.current !== mine) return;
+    if (!canSign.current || (deadlinePassed.current && func !== "Settle")) { onSheet(null); return; }
+    if (hasOutstanding(config, address, pkg, progress.runId, func)) {
+      onSheet(null);
+      setProblem("This move already has a transaction awaiting confirmation.");
+      return;
+    }
+    const client = browserAdena();
+    if (!client) { onConnect(); return; }
+    onSheet({ stage: "confirm", title, facts, busy: true, fallback, onSign: () => undefined });
+    try {
+      const result = await sendCall(client, config.chainId, address, pkg, func, args);
+      if (result.kind === "sent") {
+        remember(config, { hash: result.hash, kind: "move", action: func, worldId, target: pkg, address, runId: progress.runId });
+        if (generation.current === mine) onSheet(null);
+        return;
+      }
+      if (generation.current !== mine) return;
+      if (result.kind === "rejected") { onSheet({ stage: "rejected" }); return; }
+      onSheet({ stage: "failed", message: result.kind === "failed" ? result.message : "Adena could not sign.", fallback });
+    } catch (error) {
+      if (generation.current !== mine) return;
+      onSheet({ stage: "failed", message: error instanceof Error ? error.message : "Adena could not sign.", fallback });
+    }
+  }
+
+  async function currentKey(): Promise<string> {
+    if (!progress.split) return "";
+    const revealed = floor?.key ?? "";
+    if (revealed) return revealed;
+    const secret = await secretFor(identity, progress, seat);
+    if (!secret) throw new Error("This browser doesn't have the floor key.");
+    return hexOf(await floorKey(secret, BigInt(progress.runId), progress.floors.length, progress.floor));
+  }
+
+  const run = progress.runId;
+  const n = String(progress.floor);
+
+  return (
+    <div className="signal-stage">
+      {versionNote && <p className="field-error" role="alert">{versionNote}</p>}
+      {landing && (
+        <div className="landing-banner">
+          <p>{progress.floor - 1} {progress.floor - 1 === 1 ? "floor" : "floors"} cleared. Bank {progress.floor - 1 === 1 ? "it" : "them"}, or keep going.</p>
+          {progress.bank.seat === seat ? <p>Your partner confirms the bank.</p> : (
+            <button className="flame-button" type="button" disabled={nodeDown} onClick={() => {
+              const fallback = transactionLink(config, rooms.vault, "Bank", { runID: run });
+              void sign(rooms.vault, "Bank", [run], fallback, [["Run", run], ["Floors", String(progress.floor - 1)]]);
+            }}>{progress.bank.seat ? "Confirm the bank" : `Bank ${progress.floor - 1} ${progress.floor - 1 === 1 ? "floor" : "floors"}`}</button>
+          )}
+        </div>
+      )}
+      {progress.stage === "code" && clue && (
+        <CodeEntry clue={clue} seat={seat} actor={codeActor} split={progress.split} word={word} blink={blink} onChange={(next) => { setWord(next); setBlink(false); }} />
+      )}
+      {progress.stage === "sequence" && clue && (
+        <SwitchEntry clue={clue} count={switchCount} seat={seat} codeActor={codeActor} actor={switchActor} split={progress.split} chosen={chosen} blink={blink} onToggle={(value) => {
+          setBlink(false);
+          setChosen((current) => current.includes(value) ? current.filter((item) => item !== value) : [...current, value]);
+        }} />
+      )}
+      {blink && (progress.stage === "code" || progress.stage === "sequence") && (
+        <p className="reject-note" role="alert">
+          <span className="reject-aside">The {batonNoun} blinked.</span>
+          <b>{progress.stage === "sequence" ? "That switch order is incorrect." : "That code is incorrect."}</b>
+          <span>Change it and try again.</span>
+        </p>
+      )}
+      {(progress.stage === "code" || progress.stage === "sequence") && !clue && !versionNote && <p className="half-note" role="status">{keyMissing ? "This browser is missing the floor key." : "Reading the floor…"}</p>}
+      {expired && <p role="status">This floor’s deadline has passed.</p>}
+      {((progress.stage === "code" && seat !== codeActor) || (progress.stage === "sequence" && seat !== switchActor)) && <p className="half-note">Your partner makes this move.</p>}
+      {hint && <p className="hint-text">{hint}</p>}
+      {problem && <p className="field-error" role="alert">{problem}</p>}
+      {progress.stage === "code" && seat === codeActor && clue && (
+        <button className="flame-button" type="button" disabled={nodeDown || expired || word.length !== clue.word.length} onClick={() => { void submitCode(); }}>Send the code</button>
+      )}
+      {progress.stage === "sequence" && seat === switchActor && clue && (
+        <button className="flame-button" type="button" disabled={nodeDown || expired || chosen.length !== switchCount || switchCount < 1} onClick={() => { void submitOrder(); }}>Set the switches</button>
+      )}
+      {(progress.stage === "code" || progress.stage === "sequence") && !expired && tier && progress.hintLevel < tier.hintLevels && (
+        <button className="quiet-button" type="button" disabled={nodeDown} onClick={() => {
+          const pkg = progress.stage === "code" ? rooms.signal : rooms.switches;
+          const fallback = transactionLink(config, pkg, "Hint", { runID: run, floor: n });
+          void sign(pkg, "Hint", [run, n], fallback, [["Run", run], ["Floor", n]]);
+        }}>Take a hint</button>
+      )}
+      {progress.stage === "finale" && (
+        <button className="flame-button" type="button" disabled={nodeDown} onClick={() => {
+          const fallback = transactionLink(config, rooms.vault, "OpenVault", { runID: run });
+          void sign(rooms.vault, "OpenVault", [run], fallback, [["Run", run]]);
+        }}>Open the vault</button>
+      )}
+      {(progress.stage === "guest" || progress.stage === "complete") && guests.map((guest) => (
+        <button key={guest.path} className="flame-button" type="button" disabled={nodeDown} onClick={() => {
+          const fallback = transactionLink(config, guest.path, "Enter", { lobby, runID: run });
+          void sign(guest.path, "Enter", [lobby, run], fallback, [["Run", run], ["Room", guest.title || guest.path], ["Publisher", guest.path.split("/")[2] ?? ""], ["Target", guest.path]]);
+        }}>Enter {guest.title || "the guest room"}</button>
+      ))}
+      {needsResult && <button className="flame-button" disabled={nodeDown} onClick={() => {
+        const fallback = transactionLink(config, rooms.vault, "OpenVault", { runID: run });
+        void sign(rooms.vault, "OpenVault", [run], fallback, [["Run", run]]);
+      }}>Record result</button>}
+      {expired && (
+        <button className="quiet-button" type="button" disabled={nodeDown} onClick={() => {
+          const fallback = transactionLink(config, rooms.signal, "Settle", { runID: run, reason: "" });
+          void sign(rooms.signal, "Settle", [run, ""], fallback, [["Run", run], ["Reason", "The block budget has passed."]]);
+        }}>Record the ending</button>
+      )}
+      {progress.split && !expired && (progress.stage === "code" || progress.stage === "sequence") &&
+        (keyMissing || Boolean(partnerRequest?.version && partnerRequest.version !== "0") || recoveryStatus) && (
+        <div className="rekey-card">
+          {keyMissing && <>
+            <p>A partner who still has the key can restore it here.</p>
+            <button className="quiet-button" type="button" disabled={nodeDown} onClick={() => { void rekey(); }}>
+              {request?.recipient ? "Replace recovery request" : "Register a new key"}
+            </button>
+          </>}
+          {partnerRequest?.recipient && !keyMissing && (
+            <button className="quiet-button" type="button" disabled={nodeDown} onClick={() => { void sendSealed(); }}>
+              {partnerRequest.sealed ? "Resend the key" : "Send the key"}
+            </button>
+          )}
+          {recoveryStatus && <p role="status">{recoveryStatus}</p>}
+          {keyMissing && <button className="quiet-button" type="button" disabled={nodeDown} onClick={() => {
+            const fallback = transactionLink(config, rooms.signal, "Settle", { runID: run, reason: "keys" });
+            void sign(rooms.signal, "Settle", [run, "keys"], fallback, [["Run", run], ["Outcome", "End this run for both players."]]);
+          }}>End run for lost keys</button>}
+        </div>
+      )}
+    </div>
+  );
+
+  async function submitCode() {
+    try {
+      const key = await currentKey();
+      const args = { runID: run, floor: n };
+      const fallback = transactionLink(config, rooms!.signal, "Solve", args);
+      const facts: [string, string][] = [["Run", run], ["Floor", n], ["Code", word]];
+      if (key) facts.push(["Fallback", "Enter the floor key directly on the form."]);
+      await sign(rooms!.signal, "Solve", [run, n, word, key], fallback, facts);
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : "This browser doesn't have the floor key.");
+    }
+  }
+
+  async function submitOrder() {
+    try {
+      const key = await currentKey();
+      const order = chosen.join(" ");
+      const args = { runID: run, floor: n };
+      const fallback = transactionLink(config, rooms!.switches, "SetSwitches", args);
+      const facts: [string, string][] = [["Run", run], ["Floor", n], ["Order", order]];
+      if (key) facts.push(["Fallback", "Enter the floor key directly on the form."]);
+      await sign(rooms!.switches, "SetSwitches", [run, n, order, key], fallback, facts);
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : "This browser doesn't have the floor key.");
+    }
+  }
+
+  async function rekey() {
+    try {
+      const made = await makeFloorKey();
+      const fallback = transactionLink(config, lobby, "Rekey", { runID: run, pub: made.publicHex });
+      await sign(lobby, "Rekey", [run, made.publicHex], fallback, [["Run", run]]);
+    } catch (error) {
+      setRecoveryStatus(error instanceof Error ? error.message : "A recovery request could not be prepared.");
+    }
+  }
+
+  async function sendSealed() {
+    if (!partnerRequest?.recipient) return;
+    try {
+      const secret = await secretFor(identity, progress, seat);
+      if (!secret) throw new Error("This browser doesn't have the floor key.");
+      const { sender, sealed } = await sealRecovery(partnerRequest.recipient, secret, recoveryContext(identity, otherSeat, partnerRequest));
+      const args = { runID: run, version: partnerRequest.version, recipient: partnerRequest.recipient, sender, sealed };
+      const fallback = transactionLink(config, lobby, "SendKey", args);
+      await sign(lobby, "SendKey", Object.values(args), fallback, [["Run", run], ["Request", partnerRequest.version]]);
+    } catch (error) {
+      setRecoveryStatus(error instanceof Error ? error.message : "The recovery key could not be sent.");
+    }
+  }
+}
+
+/** The sheet title in the player's words. The realm function stays in the facts. */
+function actionTitle(func: string, args: string[], bankProposed: boolean): string {
+  switch (func) {
+    case "Solve": return "Send the code";
+    case "SetSwitches": return "Set the switches";
+    case "Hint": return "Take a hint";
+    case "Bank": return bankProposed ? "Confirm the bank" : "Propose a bank";
+    case "OpenVault": return "Open the vault";
+    case "Enter": return "Enter the guest room";
+    case "Settle": return args[1] === "keys" ? "End the run for both players" : "Record the ending";
+    case "Rekey": return "Register a new key";
+    case "SendKey": return "Send your partner the key";
+    default: return func;
+  }
+}
+
+async function loadClue(config: AppConfig, signal: string, progress: Progress, tier: TierRow, seat: "a" | "b", identity: string, abort: AbortSignal): Promise<{ clue: Clue | null; note: string; missing?: boolean }> {
+  if (!progress.split) {
+    const text = await queryString(config, `${signal}.GetClue(${progress.runId}, ${progress.floor})`, abort);
+    return { clue: parseClue(text), note: "" };
+  }
+  const remote = await queryString(config, `${signal}.PuzzleVersion()`, abort);
+  const local = await puzzleVersion();
+  if (remote !== local) return { clue: null, note: "This app is out of date for these realms." };
+  const letters = tier.letters[progress.floor - 1];
+  const switches = tier.switches[progress.floor - 1];
+  if (!letters || !switches) return { clue: null, note: "" };
+  // Each world's Signal Room publishes its own generator salt, so the app never keeps a copy.
+  const salt = await queryString(config, `${signal}.Salt`, abort);
+  if (!salt) return { clue: null, note: "" };
+  const secret = await secretFor(identity, progress, seat);
+  if (!secret) return { clue: null, note: "", missing: true };
+  const key = await floorKey(secret, BigInt(progress.runId), progress.floors.length, progress.floor);
+  const seed = await floorSeed(salt, Number(progress.runId), progress.floor);
+  const code = await generateCode(seed, key, letters);
+  const order = progress.stage === "sequence" ? await generateOrder(seed, code.word, switches) : [];
+  return { clue: { word: code.word, sequence: code.sequence, legend: code.letters.map((letter, index) => ({ letter, color: code.colors[index] ?? "" })), order }, note: "" };
+}
+
+function budgetPassed(progress: Progress, height: string): boolean {
+  const { start, length } = progress.budget;
+  if (length <= 0 || start <= 0 || !/^\d+$/.test(height) || height.length > 15) return false;
+  return start + length - Number(height) <= 0;
+}
