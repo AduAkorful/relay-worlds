@@ -1,0 +1,393 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+switch_room=false
+vault=false
+bonus_room=false
+shared_run=false
+if [[ ${1-} == --switch-room || ${1-} == --vault || ${1-} == --bonus-room || ${1-} == --shared-run ]]; then
+  if [[ $1 != --switch-room ]]; then vault=true; fi
+  if [[ $1 == --bonus-room || $1 == --shared-run ]]; then bonus_room=true; fi
+  if [[ $1 == --shared-run ]]; then shared_run=true; fi
+  switch_room=true
+  shift
+fi
+if [[ $# -ne 0 ]]; then
+  echo 'Usage: verify-realms [--switch-room | --vault | --bonus-room | --shared-run]' >&2
+  exit 2
+fi
+
+: "${GNOKEY:?Set GNOKEY to the pinned binary}"
+: "${KEY_HOME:?Set KEY_HOME to the test key directory}"
+: "${PASSWORD_FILE:?Set PASSWORD_FILE to the shared test-key passphrase file}"
+: "${RPC:?Set the target RPC URL}"
+: "${CHAIN_ID:?Set the expected chain ID}"
+: "${GAS_WANTED:?Set GAS_WANTED for realm calls}"
+: "${GAS_FEE:?Set GAS_FEE for realm calls}"
+: "${LOBBY_PATH:?Set the deployed Lobby path}"
+: "${SIGNAL_PATH:?Set the deployed Signal Room path}"
+: "${PUBLISHER_KEY:?Set the publisher key name}"
+: "${PLAYER_A_KEY:?Set the Player A key name}"
+: "${PLAYER_B_KEY:?Set the Player B key name}"
+: "${OUTSIDER_KEY:?Set the outsider key name}"
+: "${COLOR_SEQUENCE:?Set the chosen puzzle sequence}"
+: "${COLOR_LEGEND:?Set the chosen puzzle legend}"
+: "${SWITCH_ORDER:?Set the chosen switch order}"
+: "${SOLUTION:?Set the correct answer for the chosen puzzle}"
+
+export LC_ALL=C
+password=$(cat -- "$PASSWORD_FILE")
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+if [[ $RPC != https://rpc.onyx.testnets.gno.land && $RPC != https://rpc.onyx.testnets.gno.land:443 &&
+      ! $RPC =~ ^http://(127\.0\.0\.1|localhost):[0-9]+$ ]]; then
+  fail "Use the official Onyx RPC or an explicit loopback development RPC."
+fi
+if [[ $RPC == https://* ]]; then
+  [[ $CHAIN_ID == onyx-1 ]] || fail "The Onyx RPC must use chain ID onyx-1."
+fi
+network=$(curl -fsS --max-time 15 "${RPC}/status" | jq -er '.result.node_info.network')
+[[ $network == "$CHAIN_ID" ]] || fail "Expected chain $CHAIN_ID but RPC reports $network."
+[[ $("$GNOKEY" version) == 'gnokey version: v1.8.0-rc.1' ]] || fail "Use gnokey v1.8.0-rc.1."
+
+key_list=$("$GNOKEY" list -home "$KEY_HOME")
+address_for() {
+  awk -v key="$1" '$2 == key && $5 == "addr:" {print $6}' <<< "$key_list"
+}
+publisher=$(address_for "$PUBLISHER_KEY")
+player_a=$(address_for "$PLAYER_A_KEY")
+player_b=$(address_for "$PLAYER_B_KEY")
+outsider=$(address_for "$OUTSIDER_KEY")
+[[ -n $publisher && -n $player_a && -n $player_b && -n $outsider ]] || fail "A named test key is missing."
+[[ $(printf '%s\n' "$publisher" "$player_a" "$player_b" "$outsider" | sort -u | wc -l) -eq 4 ]] ||
+  fail "Supply four distinct test wallets."
+[[ $LOBBY_PATH == "gno.land/r/$publisher/"* && $SIGNAL_PATH == "gno.land/r/$publisher/"* ]] ||
+  fail "Both package paths must be under the supplied publisher namespace."
+
+call() {
+  local pkg=$1 function=$2 key=$3
+  shift 3
+  local arguments=()
+  for argument in "$@"; do arguments+=(-args "$argument"); done
+  printf '%s\n' "$password" | "$GNOKEY" maketx call -home "$KEY_HOME" -insecure-password-stdin \
+    -remote "$RPC" -chainid "$CHAIN_ID" -gas-wanted "$GAS_WANTED" -gas-fee "$GAS_FEE" \
+    -simulate skip -pkgpath "$pkg" -func "$function" "${arguments[@]}" "$key"
+}
+
+render() {
+  "$GNOKEY" query -home "$KEY_HOME" -remote "$RPC" -data "$1:$2" vm/qrender
+}
+
+expect_switch_completion() {
+  local result
+  result=$("$GNOKEY" query -home "$KEY_HOME" -remote "$RPC" \
+    -data "$SWITCH_PATH.IsComplete($1)" vm/qeval)
+  [[ $result == *"data: ($2 bool)" ]] || fail "Expected Switch Room completion for run $1 to be $2."
+}
+
+expect_state() {
+  local state
+  state=$(render "$1" "$2")
+  [[ $state == *"$3"* ]] || fail "Unexpected state at $1:$2. Expected $3."
+}
+
+expect_vault_read() {
+  local result
+  result=$("$GNOKEY" query -home "$KEY_HOME" -remote "$RPC" -data "$VAULT_PATH.$1" vm/qeval)
+  [[ $result == *"data: ($2 bool)" ]] || fail "Expected $1 to return $2, got $result."
+}
+
+expect_bonus_entry() {
+  local result
+  result=$("$GNOKEY" query -home "$KEY_HOME" -remote "$RPC" -data "$BONUS_PATH.HasEntered($1)" vm/qeval)
+  [[ $result == *"data: ($2 bool)" ]] || fail "Expected bonus entry for run $1 to be $2, got $result."
+}
+
+expect_vault_page() {
+  local page route="${VAULT_PATH#gno.land}:$1"
+  page=$(curl -fsS --max-time 15 "${WEB_URL%/}$route")
+  [[ $page == *">$2<"* && $page == *"href=\"$3\""* ]] ||
+    fail "The browser page $route did not show $2 or its expected link."
+}
+
+expect_hub_page() {
+  local page route="${HUB_PATH#gno.land}:$1"
+  page=$(curl -fsS --max-time 15 "${WEB_URL%/}$route")
+  [[ $page == *">$2<"* && $page == *">$3<"* && $page == *"href=\"$4\""* ]] ||
+    fail "The shared page $route did not show $2 or its expected $3 link."
+}
+
+expect_prefilled_run() {
+  local page
+  page=$(curl -fsS --max-time 15 "${WEB_URL%/}${1#gno.land}\$help&func=$2&runID=$3")
+  [[ $page == *"value=\"$3\" placeholder=\"parameter\" id=\"func-$2-param-0\""* ]] ||
+    fail "$2 did not prefill run ID $3."
+}
+
+expect_rejection() {
+  local reason=$1 receipt
+  shift
+  if receipt=$(call "$@" 2>&1); then fail "Unexpected success. Expected rejection: $reason"; fi
+  [[ $receipt == *"$reason"* && $receipt == *'TX HASH:'* ]] ||
+    fail "The transaction did not produce the expected on-chain rejection: $receipt"
+  printf 'Rejected %s · %s\n' "$2" "$(awk '/^TX HASH:/ {print $3}' <<< "$receipt")"
+}
+
+accept_call() {
+  local receipt
+  receipt=$(call "$@" 2>&1) || fail "$receipt"
+  [[ $receipt == *'OK!'* && $receipt == *'TX HASH:'* ]] || fail "$receipt"
+  printf 'Accepted %s · %s\n' "$2" "$(awk '/^TX HASH:/ {print $3}' <<< "$receipt")" >&2
+  printf '%s\n' "$receipt"
+}
+
+create_run() {
+  local receipt id
+  receipt=$(accept_call "$LOBBY_PATH" CreateRun "$PLAYER_A_KEY" "$player_b")
+  id=$(sed -nE 's/^\(([0-9]+) int64\)$/\1/p' <<< "$receipt")
+  [[ $id =~ ^[1-9][0-9]*$ ]] || fail "Could not read the new run ID."
+  printf '%s\n' "$id"
+}
+
+unavailable='The Signal Room puzzle is unavailable.'
+pending='Awaiting acceptance.'
+unsolved='Player A submits the answer.'
+if [[ $vault == true ]]; then
+  : "${VAULT_PATH:?Set the deployed Vault path}"
+  : "${WEB_URL:?Set the target gnoweb base URL}"
+  [[ $VAULT_PATH == "gno.land/r/$publisher/relay_worlds/vault/v1" ]] || fail "Supply the exact Vault v1 path."
+  expect_vault_read 'HasWon(0)' false
+  expect_vault_read "IsMember(0,\"$player_a\")" false
+fi
+if [[ $bonus_room == true ]]; then
+  : "${BONUS_PATH:?Set the deployed Bonus Room path}"
+  [[ $BONUS_PATH =~ ^gno\.land/r/(g1[023456789acdefghjklmnpqrstuvwxyz]{38})/relay_worlds/bonus_room/v1$ &&
+     ${BASH_REMATCH[1]} != "$publisher" ]] || fail 'Supply the Bonus Room v1 path from a separate publisher namespace.'
+  expect_bonus_entry 0 false
+fi
+if [[ $shared_run == true ]]; then
+  : "${HUB_PATH:?Set the deployed Run Hub path}"
+  [[ $RPC == http://* && $HUB_PATH == "gno.land/r/$publisher/relay_worlds/run_hub/v1" ]] ||
+    fail 'Use the supplied publisher Run Hub on a loopback chain for the shared-run suite.'
+  expect_hub_page '01' 'Run does not exist.' 'Back to the Lobby' "${LOBBY_PATH#gno.land}"
+fi
+if [[ $switch_room == true ]]; then
+  : "${SWITCH_PATH:?Set the deployed Switch Room path}"
+  namespace="gno.land/r/$publisher/relay_worlds"
+  [[ $LOBBY_PATH == "$namespace/lobby/v1" && $SIGNAL_PATH == "$namespace/signal_room/v2" &&
+     $SWITCH_PATH == "$namespace/switch_room/v1" ]] || fail "Supply the exact versioned paths for the switch slice."
+  if [[ $RPC == http://* ]]; then
+    : "${SIGNAL_V1_PATH:?Set the deployed and published Signal Room v1 path for local isolation testing}"
+    [[ $SIGNAL_V1_PATH == "$namespace/signal_room/v1" ]] || fail "Supply the exact Signal Room v1 path."
+    expect_state "$SIGNAL_V1_PATH" '' 'Open this room with your run ID'
+  fi
+  expect_switch_completion 0 false
+fi
+expect_state "$SIGNAL_PATH" '' "$unavailable"
+expect_rejection 'Invite a valid wallet different from your own.' "$LOBBY_PATH" CreateRun "$PLAYER_A_KEY" "$player_a"
+expect_rejection 'Invite a valid wallet different from your own.' "$LOBBY_PATH" CreateRun "$PLAYER_A_KEY" 'invalid'
+first=$(create_run)
+second=$(create_run)
+[[ $first != "$second" ]] || fail "Run IDs collided."
+if [[ $vault == true ]]; then
+  spare=$(create_run)
+  expect_rejection 'Run does not exist.' "$VAULT_PATH" OpenVault "$PLAYER_A_KEY" 0
+  expect_vault_read 'HasWon(0)' false
+  expect_rejection 'Player B must accept the invitation first.' "$VAULT_PATH" OpenVault "$PLAYER_B_KEY" "$first"
+  expect_vault_read "HasWon($first)" false
+  expect_vault_read "IsMember($first,\"$player_b\")" false
+  expect_vault_page "$first" 'Awaiting acceptance.' "${LOBBY_PATH#gno.land}:$first"
+fi
+if [[ $shared_run == true ]]; then
+  lobby_page=$(curl -fsS --max-time 15 "${WEB_URL%/}${LOBBY_PATH#gno.land}")
+  [[ $lobby_page == *'>Share run<'* &&
+     $lobby_page == *"href=\"${HUB_PATH#gno.land}:$first\""* &&
+     $lobby_page == *"href=\"${HUB_PATH#gno.land}:$spare\""* ]] ||
+    fail 'The Lobby is missing an exact-version Share run link.'
+  expect_hub_page "$first" 'Awaiting acceptance.' 'Accept invitation' "${LOBBY_PATH#gno.land}\$help&amp;func=AcceptRun&amp;runID=$first"
+  expect_prefilled_run "$LOBBY_PATH" AcceptRun "$first"
+  expect_hub_page 999999 'Run does not exist.' 'Back to the Lobby' "${LOBBY_PATH#gno.land}"
+  spare_page=$(render "$HUB_PATH" "$spare")
+fi
+
+expect_rejection 'Run does not exist.' "$LOBBY_PATH" AcceptRun "$PLAYER_B_KEY" 0
+expect_rejection 'Only the invited wallet can accept this run.' "$LOBBY_PATH" AcceptRun "$OUTSIDER_KEY" "$first"
+expect_state "$LOBBY_PATH" "$first" "$pending"
+expect_rejection 'Player B must accept the invitation first.' "$SIGNAL_PATH" Solve "$PLAYER_A_KEY" "$first" "$SOLUTION"
+expect_state "$SIGNAL_PATH" "$first" "$pending"
+if [[ $switch_room == true ]]; then
+  expect_state "$SWITCH_PATH" "$first" "$pending"
+  expect_rejection 'Run does not exist.' "$SWITCH_PATH" SetSwitches "$PLAYER_B_KEY" 0 "$SWITCH_ORDER"
+  expect_switch_completion 0 false
+  expect_rejection 'Player B must accept the invitation first.' "$SWITCH_PATH" SetSwitches "$PLAYER_B_KEY" "$first" "$SWITCH_ORDER"
+  expect_switch_completion "$first" false
+fi
+accept_call "$LOBBY_PATH" AcceptRun "$PLAYER_B_KEY" "$first" >/dev/null
+accepted=$(render "$LOBBY_PATH" "$first")
+accept_call "$LOBBY_PATH" AcceptRun "$PLAYER_B_KEY" "$first" >/dev/null
+[[ $(render "$LOBBY_PATH" "$first") == "$accepted" ]] || fail "Repeat acceptance changed the run."
+expect_state "$LOBBY_PATH" "$first" 'Invitation accepted.'
+if [[ $shared_run == true ]]; then
+  expect_hub_page "$first" 'Awaiting signal.' 'Open Signal Room' "${SIGNAL_PATH#gno.land}:$first"
+fi
+if [[ $bonus_room == true ]]; then
+  expect_rejection 'Open the Vault before entering the Bonus Room.' "$BONUS_PATH" Enter "$PLAYER_A_KEY" "$first"
+  expect_bonus_entry "$first" false
+  expect_state "$BONUS_PATH" "$first" 'Awaiting Vault win.'
+fi
+if [[ $vault == true ]]; then
+  expect_vault_read "IsMember($first,\"$player_a\")" true
+  expect_vault_read "IsMember($first,\"$player_b\")" true
+  expect_vault_read "IsMember($first,\"$outsider\")" false
+  expect_vault_read "HasWon($first)" false
+  expect_rejection 'Player A must decode the signal first.' "$VAULT_PATH" OpenVault "$PLAYER_A_KEY" "$first"
+  expect_vault_read "HasWon($first)" false
+  expect_vault_page "$first" 'Awaiting signal.' "${SIGNAL_PATH#gno.land}:$first"
+fi
+expect_rejection "$unavailable" "$SIGNAL_PATH" Solve "$PLAYER_A_KEY" "$first" "$SOLUTION"
+expect_state "$SIGNAL_PATH" "$first" "$unavailable"
+expect_rejection 'Only the namespace owner can publish the puzzle.' "$SIGNAL_PATH" PublishPuzzle "$OUTSIDER_KEY" "$COLOR_SEQUENCE" "$COLOR_LEGEND" "$SWITCH_ORDER"
+expect_state "$SIGNAL_PATH" '' "$unavailable"
+expect_rejection 'Each color may appear only once in the legend.' "$SIGNAL_PATH" PublishPuzzle "$PUBLISHER_KEY" "$COLOR_SEQUENCE" "$COLOR_LEGEND $COLOR_LEGEND" "$SWITCH_ORDER"
+expect_state "$SIGNAL_PATH" '' "$unavailable"
+accept_call "$SIGNAL_PATH" PublishPuzzle "$PUBLISHER_KEY" "$COLOR_SEQUENCE" "$COLOR_LEGEND" "$SWITCH_ORDER" >/dev/null
+published=$(render "$SIGNAL_PATH" "$first")
+expect_rejection 'The puzzle has already been published.' "$SIGNAL_PATH" PublishPuzzle "$PUBLISHER_KEY" "$COLOR_SEQUENCE" "$COLOR_LEGEND" "$SWITCH_ORDER"
+[[ $(render "$SIGNAL_PATH" "$first") == "$published" ]] || fail "Repeat publication changed the puzzle."
+
+accept_call "$LOBBY_PATH" AcceptRun "$PLAYER_B_KEY" "$second" >/dev/null
+expect_rejection 'Run does not exist.' "$SIGNAL_PATH" Solve "$PLAYER_A_KEY" 0 "$SOLUTION"
+for key in "$PLAYER_B_KEY" "$OUTSIDER_KEY"; do
+  expect_rejection 'Only Player A can solve the Signal Room.' "$SIGNAL_PATH" Solve "$key" "$first" "$SOLUTION"
+  expect_state "$SIGNAL_PATH" "$first" "$unsolved"
+done
+expect_rejection 'That code is incorrect.' "$SIGNAL_PATH" Solve "$PLAYER_A_KEY" "$first" '?'
+expect_state "$SIGNAL_PATH" "$first" "$unsolved"
+expect_state "$SIGNAL_PATH" "$second" "$unsolved"
+
+if [[ $switch_room == true ]]; then
+  expect_state "$SWITCH_PATH" "$first" 'Awaiting signal.'
+  expect_rejection 'Player A must decode the signal first.' "$SWITCH_PATH" SetSwitches "$PLAYER_B_KEY" "$first" "$SWITCH_ORDER"
+  expect_switch_completion "$first" false
+  if [[ $RPC == http://* ]]; then
+    accept_call "$SIGNAL_V1_PATH" Solve "$PLAYER_A_KEY" "$first" "$SOLUTION" >/dev/null
+    expect_state "$SIGNAL_V1_PATH" "$first" 'Signal decoded.'
+    expect_state "$SIGNAL_PATH" "$first" "$unsolved"
+    expect_rejection 'Player A must decode the signal first.' "$SWITCH_PATH" SetSwitches "$PLAYER_B_KEY" "$first" "$SWITCH_ORDER"
+    expect_switch_completion "$first" false
+  fi
+fi
+
+accept_call "$SIGNAL_PATH" Solve "$PLAYER_A_KEY" "$first" " ${SOLUTION,,} " >/dev/null
+expect_state "$SIGNAL_PATH" "$first" "Switch order · $SWITCH_ORDER"
+if [[ $shared_run == true ]]; then
+  expect_hub_page "$first" 'Awaiting switches.' 'Open Switch Room' "${SWITCH_PATH#gno.land}:$first"
+fi
+expect_state "$SIGNAL_PATH" "$second" "$unsolved"
+solved=$(render "$SIGNAL_PATH" "$first")
+accept_call "$SIGNAL_PATH" Solve "$PLAYER_A_KEY" "$first" "$SOLUTION" >/dev/null
+[[ $(render "$SIGNAL_PATH" "$first") == "$solved" ]] || fail "Repeat solve changed the completion."
+expect_state "$SIGNAL_PATH" "$second" "$unsolved"
+
+if [[ $switch_room == true ]]; then
+  expect_state "$SIGNAL_PATH" "$first" "[Set the switches](${SWITCH_PATH#gno.land}:$first)"
+  expect_state "$SWITCH_PATH" "$first" "[Back to the Signal Room clue](${SIGNAL_PATH#gno.land}:$first)"
+  expect_state "$SWITCH_PATH" "$first" "\$help&func=SetSwitches&runID=$first)"
+  read -r -a switch_numbers <<< "$SWITCH_ORDER"
+  available='**Available switches**'
+  for ((number = 1; number <= ${#switch_numbers[@]}; number++)); do
+    available+=" · $number"
+  done
+  expect_state "$SWITCH_PATH" "$first" "$available"
+  for key in "$PLAYER_A_KEY" "$OUTSIDER_KEY"; do
+    expect_rejection 'Only Player B can set the switches.' "$SWITCH_PATH" SetSwitches "$key" "$first" "$SWITCH_ORDER"
+    expect_switch_completion "$first" false
+  done
+  expect_rejection 'That switch order is incorrect.' "$SWITCH_PATH" SetSwitches "$PLAYER_B_KEY" "$first" "$SWITCH_ORDER 0"
+  expect_switch_completion "$first" false
+  expect_rejection 'Player A must decode the signal first.' "$SWITCH_PATH" SetSwitches "$PLAYER_B_KEY" "$second" "$SWITCH_ORDER"
+  expect_switch_completion "$second" false
+  if [[ $vault == true ]]; then
+    expect_rejection 'Player B must set the switches first.' "$VAULT_PATH" OpenVault "$PLAYER_B_KEY" "$first"
+    expect_vault_read "HasWon($first)" false
+    expect_vault_page "$first" 'Awaiting switches.' "${SWITCH_PATH#gno.land}:$first"
+  fi
+  spaced_order="  ${SWITCH_ORDER// /   }  "
+  accept_call "$SWITCH_PATH" SetSwitches "$PLAYER_B_KEY" "$first" "$spaced_order" >/dev/null
+  expect_switch_completion "$first" true
+  expect_state "$SWITCH_PATH" "$first" 'The Switch Room is complete.'
+  switch_complete=$(render "$SWITCH_PATH" "$first")
+  accept_call "$SWITCH_PATH" SetSwitches "$PLAYER_B_KEY" "$first" "$SWITCH_ORDER" >/dev/null
+  [[ $(render "$SWITCH_PATH" "$first") == "$switch_complete" ]] || fail "Repeat submission changed the completion."
+  expect_switch_completion "$first" true
+  expect_switch_completion "$second" false
+  if [[ $shared_run == true ]]; then
+    expect_hub_page "$first" 'Ready to open.' 'Open the vault' "${VAULT_PATH#gno.land}\$help&amp;func=OpenVault&amp;runID=$first"
+    expect_prefilled_run "$VAULT_PATH" OpenVault "$first"
+  fi
+  printf 'Verified Switch Room on %s · completed run %s · isolated unsolved run %s\n' "$CHAIN_ID" "$first" "$second"
+fi
+
+if [[ $vault == true ]]; then
+  expect_vault_page "$first" 'Ready to open.' "${VAULT_PATH#gno.land}\$help&amp;func=OpenVault&amp;runID=$first"
+  action=$(curl -fsS --max-time 15 "${WEB_URL%/}${VAULT_PATH#gno.land}\$help&func=OpenVault&runID=$first")
+  [[ $action == *"value=\"$first\" placeholder=\"parameter\" id=\"func-OpenVault-param-0\""* ]] ||
+    fail 'The Vault action did not prefill the expected run ID.'
+  expect_rejection 'Only a member of this run can open the Vault.' "$VAULT_PATH" OpenVault "$OUTSIDER_KEY" "$first"
+  expect_vault_read "HasWon($first)" false
+  accept_call "$VAULT_PATH" OpenVault "$PLAYER_A_KEY" "$first" >/dev/null
+  expect_vault_read "HasWon($first)" true
+  if [[ $shared_run == true ]]; then
+    expect_hub_page "$first" 'Vault open.' 'Enter the bonus room' "${BONUS_PATH#gno.land}:$first"
+  fi
+  expect_rejection 'Only a member of this run can open the Vault.' "$VAULT_PATH" OpenVault "$OUTSIDER_KEY" "$first"
+  expect_vault_read "HasWon($first)" true
+  mark=$(render "$VAULT_PATH" "$first")
+  accept_call "$VAULT_PATH" OpenVault "$PLAYER_A_KEY" "$first" >/dev/null
+  expect_vault_read "HasWon($first)" true
+  [[ $(render "$VAULT_PATH" "$first") == "$mark" ]] || fail 'Repeat opening changed the win.'
+  page=$(curl -fsS --max-time 15 "${WEB_URL%/}${VAULT_PATH#gno.land}:$first")
+  [[ $page == *'>Vault open.<'* ]] || fail 'The browser page did not show the win.'
+
+  expect_vault_read "HasWon($second)" false
+  accept_call "$SIGNAL_PATH" Solve "$PLAYER_A_KEY" "$second" "$SOLUTION" >/dev/null
+  accept_call "$SWITCH_PATH" SetSwitches "$PLAYER_B_KEY" "$second" "$SWITCH_ORDER" >/dev/null
+  accept_call "$VAULT_PATH" OpenVault "$PLAYER_B_KEY" "$second" >/dev/null
+  expect_vault_read "HasWon($second)" true
+  expect_vault_read "HasWon($spare)" false
+  expect_vault_read "IsMember($spare,\"$player_b\")" false
+  printf 'Verified Vault on %s · won runs %s and %s · isolated run %s\n' "$CHAIN_ID" "$first" "$second" "$spare"
+else
+  printf 'Verified %s · solved run %s · isolated unsolved run %s\n' "$CHAIN_ID" "$first" "$second"
+fi
+
+if [[ $bonus_room == true ]]; then
+  expect_state "$BONUS_PATH" "$first" "[Back to the Vault](${VAULT_PATH#gno.land}:$first)"
+  expect_state "$BONUS_PATH" "$first" 'Ready to enter.'
+  expect_rejection 'Only a member of this run can enter the Bonus Room.' "$BONUS_PATH" Enter "$OUTSIDER_KEY" "$first"
+  expect_bonus_entry "$first" false
+  expect_rejection 'Only a member of this run can enter the Bonus Room.' "$BONUS_PATH" Enter "$PLAYER_A_KEY" 0
+  expect_bonus_entry 0 false
+  accept_call "$BONUS_PATH" Enter "$PLAYER_A_KEY" "$first" >/dev/null
+  expect_bonus_entry "$first" true
+  expect_rejection 'Only a member of this run can enter the Bonus Room.' "$BONUS_PATH" Enter "$OUTSIDER_KEY" "$first"
+  expect_bonus_entry "$first" true
+  accept_call "$BONUS_PATH" Enter "$PLAYER_B_KEY" "$first" >/dev/null
+  expect_bonus_entry "$first" true
+  expect_bonus_entry "$second" false
+  accept_call "$BONUS_PATH" Enter "$PLAYER_B_KEY" "$second" >/dev/null
+  expect_bonus_entry "$second" true
+  expect_bonus_entry "$spare" false
+  page=$(curl -fsS --max-time 15 "${WEB_URL%/}${BONUS_PATH#gno.land}:$first")
+  [[ $page == *'>Epilogue unlocked.<'* ]] || fail 'The browser page did not show the epilogue.'
+  printf 'Verified Bonus Room on %s · unlocked runs %s and %s · isolated run %s\n' "$CHAIN_ID" "$first" "$second" "$spare"
+fi
+if [[ $shared_run == true ]]; then
+  expect_hub_page "$first" 'Bonus unlocked.' 'View epilogue' "${BONUS_PATH#gno.land}:$first"
+  [[ $(render "$HUB_PATH" "$spare") == "$spare_page" ]] || fail 'Advancing one run changed the other shared page.'
+  printf 'Verified shared page on %s · all six states for run %s · unchanged run %s\n' "$CHAIN_ID" "$first" "$spare"
+fi

@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Tests the world template (realms/lantern) in place, lints it, generates a second
+# world from it and tests that too, and checks that deploy/onyx matches
+# scripts/prepare-realms.
+set -euo pipefail
+
+: "${GNO:=gno}"
+: "${GNOROOT:?Set GNOROOT to the gno v1.8.0-rc.1 source checkout that matches GNO}"
+export GNOROOT
+
+version=$("$GNO" version 2>/dev/null || true)
+[[ $version == 'gno version: v1.8.0-rc.1' ]] || {
+  echo "Use gno v1.8.0-rc.1 (found: ${version:-no gno binary at $GNO})." >&2
+  exit 1
+}
+
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+
+echo '== gno test (libraries)'
+(cd "$repo/realms/lib" && "$GNO" test ./...)
+
+echo '== gno lint (libraries)'
+(cd "$repo/realms/lib" && "$GNO" lint ./...)
+
+echo '== gno test (directory)'
+(cd "$repo/realms/directory" && "$GNO" test .)
+
+echo '== gno lint (directory)'
+(cd "$repo/realms/directory" && "$GNO" lint .)
+
+for pkg in lobby record signal switch_room vault hub bonus; do
+  echo "== gno test (lantern $pkg)"
+  (cd "$repo/realms/lantern/$pkg" && "$GNO" test .)
+  echo "== gno lint (lantern $pkg)"
+  (cd "$repo/realms/lantern/$pkg" && "$GNO" lint .)
+done
+
+echo '== a second world generated from the template'
+# A made-up world, so every world-specific value has to come from the worlds file.
+printf '%s\n' "lantern|Lantern|lantern-v1|The keeper's epilogue|The relay lantern lights the path home." \
+  "templatecheck|Template Check|templatecheck-v1|The check room|A line only this test world uses." > "$work/worlds.conf"
+RELAY_WORLDS_CONF="$work/worlds.conf" RELAY_WORLDS_TESTS=1 "$repo/scripts/prepare-realms" \
+  g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5 "$work/generated" g1vfhkuatn94c82cnvd9eksetjta047h6l4aup75 >/dev/null
+if grep -rniq lantern "$work/generated/templatecheck"; then
+  grep -rni lantern "$work/generated/templatecheck" >&2
+  echo "The template has a Lantern value without a // world: marker." >&2
+  exit 1
+fi
+for pkg in lobby record signal switch_room vault hub bonus; do
+  echo "== gno test (templatecheck $pkg)"
+  (cd "$work/generated/templatecheck/$pkg" && "$GNO" test .)
+done
+
+echo '== puzzle fixtures'
+node --experimental-strip-types "$repo/realms/lib/puzzle/port/check-fixtures.mjs"
+
+echo '== committed Onyx bundle matches the sources'
+onyx="$repo/deploy/onyx"
+onyx_publisher=$(sed -nE 's|^module = "gno\.land/r/([^/]+)/relay_worlds/directory/v1"$|\1|p' "$onyx/directory/gnomod.toml")
+onyx_bonus=$(sed -nE 's|^module = "gno\.land/r/([^/]+)/relay_worlds/lantern/bonus/v1"$|\1|p' "$onyx/lantern/bonus/gnomod.toml")
+[[ -n $onyx_publisher && -n $onyx_bonus ]] || {
+  echo "deploy/onyx is missing the directory or the Bonus Room." >&2
+  exit 1
+}
+"$repo/scripts/prepare-realms" "$onyx_publisher" "$work/onyx" "$onyx_bonus" >/dev/null
+diff -r "$work/onyx" "$onyx" || {
+  echo "deploy/onyx is stale. Regenerate it with scripts/prepare-realms." >&2
+  exit 1
+}
+echo '== gno lint (release bundle)'
+(cd "$work/onyx" && "$GNO" lint ./...)
+echo "ok      deploy/onyx"

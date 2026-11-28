@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# Writes one deployment: the shared libraries, the directory, and for every world
+# in realms/worlds.conf its rooms and, when it has one, its reference guest room.
+# realms/lantern is the template for every world. The sources keep the local test
+# publishers. This script rewrites those publishers to the addresses it is given,
+# and each world's path and marked values (// world:id and so on) to that world's.
+#
+# RELAY_WORLDS_CONF names another worlds file. RELAY_WORLDS_TESTS=1 keeps the
+# _test.gno files, so scripts/test-realms can test a generated world.
+set -euo pipefail
+
+address_pattern='^g1[023456789acdefghjklmnpqrstuvwxyz]{38}$'
+if [[ $# -ne 3 || ! $1 =~ $address_pattern || ! $3 =~ $address_pattern || $1 == "$3" ]]; then
+  echo 'Usage: prepare-realms <publisher-gno-address> <new-output-directory> <separate-bonus-publisher-address>' >&2
+  exit 2
+fi
+
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+publisher=$1
+output=$2
+bonus=$3
+# gnodev's default test1 account. Realm sources use it so tests can run in place.
+local_publisher=g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5
+# testutils.TestAddress("bonus-publisher"). The Bonus Room source uses it.
+local_bonus=g1vfhkuatn94c82cnvd9eksetjta047h6l4aup75
+
+conf=${RELAY_WORLDS_CONF:-$repo/realms/worlds.conf}
+keep_tests=${RELAY_WORLDS_TESTS:-0}
+template=lantern
+
+copy_pkg() {
+  local src=$1 dest=$2
+  mkdir -p -- "$output/$dest"
+  local file base
+  shopt -s nullglob
+  for file in "$src"/*.gno "$src"/gnomod.toml; do
+    base=$(basename -- "$file")
+    if [[ $base == *_test.gno && $keep_tests != 1 ]]; then continue; fi
+    sed -e "s|$local_publisher|$publisher|g" -e "s|$local_bonus|$bonus|g" \
+      "$file" > "$output/$dest/$base"
+  done
+  shopt -u nullglob
+}
+
+# Copies one template package as a world's package and fills in the marked values.
+world_pkg() {
+  local pkg=$1
+  copy_pkg "$repo/realms/$template/$pkg" "$W_ID/$pkg"
+  local file
+  for file in "$output/$W_ID/$pkg"/*; do
+    perl -i -pe '
+      s{relay_worlds/'"$template"'/}{relay_worlds/$ENV{W_ID}/}g;
+      s{"[^"]*"(\s*// world:id)$}{"$ENV{W_ID}"$1};
+      s{"[^"]*"(\s*// world:name)$}{"$ENV{W_NAME}"$1};
+      s{"[^"]*"(\s*// world:salt)$}{"$ENV{W_SALT}"$1};
+      s{"[^"]*"(\s*// world:guest_title)$}{"$ENV{W_TITLE}"$1};
+      s{"[^"]*"(\s*// world:epilogue)$}{"$ENV{W_EPILOGUE}"$1};
+    ' "$file"
+  done
+}
+
+[[ -f $conf ]] || { echo "No worlds file at $conf." >&2; exit 2; }
+worlds=()
+declare -A seen_id=() seen_salt=()
+while IFS= read -r line || [[ -n $line ]]; do
+  [[ -z ${line//[[:space:]]/} || $line == \#* ]] && continue
+  IFS='|' read -r id name salt title epilogue extra <<<"$line"
+  if [[ -n ${extra:-} || ! $id =~ ^[a-z][a-z0-9_]{1,30}$ || ! $name =~ ^[A-Z][A-Za-z0-9\ \']{0,39}$ \
+     || ! $salt =~ ^[a-z0-9][a-z0-9_.-]{1,39}$ || $line == *'"'* || $line == *\\* \
+     || ( -n $title && -z $epilogue ) || ( -z $title && -n $epilogue ) || ${#title} -gt 60 || ${#epilogue} -gt 400 ]]; then
+    echo "Invalid world line in $conf: $line" >&2
+    exit 2
+  fi
+  [[ -z ${seen_id[$id]:-} && -z ${seen_salt[$salt]:-} ]] || { echo "Duplicate world id or salt in $conf: $line" >&2; exit 2; }
+  seen_id[$id]=1
+  seen_salt[$salt]=1
+  worlds+=("$line")
+done < "$conf"
+(( ${#worlds[@]} > 0 )) || { echo "$conf lists no worlds." >&2; exit 2; }
+
+mkdir -- "$output"
+copy_pkg "$repo/realms/lib/run" lib/run
+copy_pkg "$repo/realms/lib/tier" lib/tier
+copy_pkg "$repo/realms/lib/board" lib/board
+copy_pkg "$repo/realms/lib/puzzle" lib/puzzle
+copy_pkg "$repo/realms/lib/progress" lib/progress
+copy_pkg "$repo/realms/directory" directory
+for line in "${worlds[@]}"; do
+  IFS='|' read -r W_ID W_NAME W_SALT W_TITLE W_EPILOGUE <<<"$line"
+  export W_ID W_NAME W_SALT W_TITLE W_EPILOGUE
+  for pkg in lobby record signal switch_room vault hub; do world_pkg "$pkg"; done
+  if [[ -n $W_TITLE ]]; then world_pkg bonus; fi
+done
+touch -- "$output/gnowork.toml"
+
+core="gno.land/r/$publisher/relay_worlds"
+pure="gno.land/p/$publisher/relay_worlds"
+printf '%s\n' \
+  "Run: $pure/run/v1" \
+  "Tier: $pure/tier/v1" \
+  "Board: $pure/board/v1" \
+  "Puzzle: $pure/puzzle/v1" \
+  "Progress: $pure/progress/v1" \
+  "Directory: $core/directory/v1"
+for line in "${worlds[@]}"; do
+  IFS='|' read -r id name _ title _ <<<"$line"
+  printf '%s\n' \
+    "$name Lobby: $core/$id/lobby/v1" \
+    "$name record: $core/$id/record/v1" \
+    "$name Signal Room: $core/$id/signal/v1" \
+    "$name Switch Room: $core/$id/switch_room/v1" \
+    "$name door: $core/$id/vault/v1" \
+    "$name Run Hub: $core/$id/hub/v1"
+  if [[ -n $title ]]; then printf '%s\n' "$name guest room: gno.land/r/$bonus/relay_worlds/$id/bonus/v1"; fi
+done
