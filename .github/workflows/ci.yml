@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  GNO_VERSION: v1.8.0-rc.1
+  # From the release CHECKSUMS.txt for gno_linux_amd64.
+  GNO_SHA256: 3bd1ba8771eee682d3cb82b079c5bc464345efbfcbf85cbd0d3e8b0e10659c4c
+  # Commit that the v1.8.0-rc.1 tag points to.
+  GNO_COMMIT: fc79041f4cd1a7b3ed4b316dc5ac14162eb78730
+
+jobs:
+  realms:
+    name: Realm tests and lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned gno toolchain
+        run: |
+          mkdir -p "$RUNNER_TEMP/gno"
+          curl -fsSL -o "$RUNNER_TEMP/gno/gno" \
+            "https://github.com/gnolang/gno/releases/download/$GNO_VERSION/gno_linux_amd64"
+          echo "$GNO_SHA256  $RUNNER_TEMP/gno/gno" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/gno/gno"
+          git clone --quiet --depth 1 --branch "$GNO_VERSION" https://github.com/gnolang/gno.git "$RUNNER_TEMP/gno/root"
+          test "$(git -C "$RUNNER_TEMP/gno/root" rev-parse HEAD)" = "$GNO_COMMIT"
+          echo "GNO=$RUNNER_TEMP/gno/gno" >> "$GITHUB_ENV"
+          echo "GNOROOT=$RUNNER_TEMP/gno/root" >> "$GITHUB_ENV"
+
+      - name: Test realms and check the Onyx bundle
+        run: scripts/test-realms
+
+  frontend:
+    name: Player app
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
