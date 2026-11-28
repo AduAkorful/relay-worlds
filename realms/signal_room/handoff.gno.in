@@ -1,0 +1,17 @@
+package signal_room
+
+import "strings"
+
+// MatchesSwitchOrder verifies the published order after this version records the run's solve.
+func MatchesSwitchOrder(runID int64, submitted string) bool {
+	return IsComplete(runID) && strings.Join(strings.Fields(submitted), " ") == published.switchOrder
+}
+
+// SwitchCount returns the number of switches in the published puzzle.
+func SwitchCount() int {
+	return len(strings.Fields(published.switchOrder))
+}
+
+func switchRoomLink(runID string) string {
+	return "\n[Set the switches](" + strings.TrimPrefix("@SWITCH_PATH@", "gno.land") + ":" + runID + ")\n"
+}

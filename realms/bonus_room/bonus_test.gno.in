@@ -1,0 +1,117 @@
+package bonus_room
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+
+	"gno.land/p/nt/testutils/v0"
+	"gno.land/p/nt/uassert/v0"
+	"@LOBBY_PATH@"
+	"@SIGNAL_PATH@"
+	"@SWITCH_PATH@"
+	"@VAULT_PATH@"
+)
+
+const order = "2 4 1 3"
+
+var (
+	publisher = address("@PUBLISHER@")
+	playerA   = testutils.TestAddress("player-a")
+	playerB   = testutils.TestAddress("player-b")
+	outsider  = testutils.TestAddress("outsider")
+)
+
+// Each helper sets the caller in the same frame as its one crossing call.
+
+func newRun(cur realm) int64 {
+	if signal_room.SwitchCount() == 0 {
+		testing.SetRealm(testing.NewUserRealm(publisher))
+		signal_room.PublishPuzzle(cross(cur), "violet amber copper white", "amber=L white=W violet=G copper=O", order)
+	}
+	testing.SetRealm(testing.NewUserRealm(playerA))
+	id := lobby.CreateRun(cross(cur), playerB)
+	testing.SetRealm(testing.NewUserRealm(playerB))
+	lobby.AcceptRun(cross(cur), id)
+	return id
+}
+
+func win(cur realm, id int64) {
+	testing.SetRealm(testing.NewUserRealm(playerA))
+	signal_room.Solve(cross(cur), id, "GLOW")
+	testing.SetRealm(testing.NewUserRealm(playerB))
+	switch_room.SetSwitches(cross(cur), id, order)
+	testing.SetRealm(testing.NewUserRealm(playerA))
+	vault.OpenVault(cross(cur), id)
+}
+
+func enter(cur realm, from address, id int64) {
+	testing.SetRealm(testing.NewUserRealm(from))
+	Enter(cross(cur), id)
+}
+
+func path(id int64) string {
+	return strconv.FormatInt(id, 10)
+}
+
+func TestPackage_isSeparatelyPublished(t *testing.T) {
+	uassert.True(t, strings.HasPrefix(packagePath, "gno.land/r/@BONUS_PUBLISHER@/"))
+	uassert.NotEqual(t, "@BONUS_PUBLISHER@", "@PUBLISHER@")
+}
+
+func TestEnter_deniesNonMembersAndUnwonRuns(cur realm, t *testing.T) {
+	unwon := newRun(cur)
+	won := newRun(cur)
+	win(cur, won)
+
+	members := "Only a member of this run can enter the Bonus Room."
+	uassert.AbortsWithMessage(t, cur, members, func() { enter(cur, playerA, 0) })
+	uassert.AbortsWithMessage(t, cur, members, func() { enter(cur, outsider, won) })
+	uassert.AbortsWithMessage(t, cur, members, func() { enter(cur, publisher, won) })
+	uassert.AbortsWithMessage(t, cur, "Open the Vault before entering the Bonus Room.", func() {
+		enter(cur, playerA, unwon)
+	})
+	testing.SetRealm(testing.NewCodeRealm("gno.land/r/demo/relay_proxy"))
+	uassert.AbortsWithMessage(t, cur, "Connect a wallet and call the Bonus Room directly.", func() {
+		Enter(cross(cur), won)
+	})
+	uassert.False(t, HasEntered(won))
+	uassert.False(t, HasEntered(unwon))
+}
+
+func TestEnter_admitsEitherMemberOfWinningRun(cur realm, t *testing.T) {
+	first := newRun(cur)
+	second := newRun(cur)
+	untouched := newRun(cur)
+	win(cur, first)
+	win(cur, second)
+	win(cur, untouched)
+
+	enter(cur, playerA, first)
+	uassert.True(t, HasEntered(first))
+	uassert.False(t, HasEntered(second), "an unlock is specific to its run")
+
+	before := entries.Size()
+	enter(cur, playerB, first)
+	enter(cur, playerA, first)
+	uassert.Equal(t, before, entries.Size(), "repeat entries keep one unlock")
+
+	enter(cur, playerB, second)
+	uassert.True(t, HasEntered(second))
+	uassert.False(t, HasEntered(untouched))
+}
+
+func TestRender_states(cur realm, t *testing.T) {
+	id := newRun(cur)
+	uassert.True(t, strings.Contains(Render(""), "Add a colon and the run ID"))
+	page := Render(path(id))
+	uassert.True(t, strings.Contains(page, "**Awaiting Vault win.**"))
+	uassert.True(t, strings.Contains(page, "[Back to the Vault](/r/@PUBLISHER@/relay_worlds/vault/v1:"+path(id)+")"))
+	win(cur, id)
+	uassert.True(t, strings.Contains(Render(path(id)), "$help&func=Enter&runID="+path(id)+")"))
+	enter(cur, playerB, id)
+	uassert.True(t, strings.Contains(Render(path(id)), "**Epilogue unlocked.**"))
+	for _, bad := range []string{"0", "01", "x"} {
+		uassert.True(t, strings.Contains(Render(bad), "Enter a valid run ID."), "path "+bad)
+	}
+}

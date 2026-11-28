@@ -1,0 +1,57 @@
+// Package bonus_room is a reference integration for a separately deployed room.
+package bonus_room
+
+import (
+	"strconv"
+	"strings"
+
+	"gno.land/p/nt/avl/v0"
+	"@VAULT_PATH@"
+)
+
+var entries avl.Tree
+
+// Enter unlocks the epilogue for a winning run when a team member enters.
+func Enter(cur realm, runID int64) {
+	if !cur.IsCurrent() || !cur.Previous().IsUserCall() {
+		panic("Connect a wallet and call the Bonus Room directly.")
+	}
+	if !vault.IsMember(runID, cur.Previous().Address()) {
+		panic("Only a member of this run can enter the Bonus Room.")
+	}
+	if !vault.HasWon(runID) {
+		panic("Open the Vault before entering the Bonus Room.")
+	}
+	if HasEntered(runID) {
+		return
+	}
+	entries.Set(strconv.FormatInt(runID, 10), true)
+}
+
+// HasEntered reports whether a team member unlocked the epilogue for a run.
+func HasEntered(runID int64) bool {
+	return entries.Has(strconv.FormatInt(runID, 10))
+}
+
+// Render displays the Bonus Room for the canonical decimal run ID.
+func Render(path string) string {
+	page := "# Lantern Keeper's Epilogue\n\n"
+	vaultBase := strings.TrimPrefix("@VAULT_PATH@", "gno.land")
+	if path == "" {
+		return page + "Open this room with your Vault run ID. Add a colon and the run ID to this page's URL.\n"
+	}
+	runID, err := strconv.ParseInt(path, 10, 64)
+	if err != nil || runID <= 0 || strconv.FormatInt(runID, 10) != path {
+		return page + "Enter a valid run ID.\n"
+	}
+	page += "## Run " + path + "\n\n[Back to the Vault](" + vaultBase + ":" + path + ")\n\n"
+	if !vault.HasWon(runID) {
+		return page + "**Awaiting Vault win.** Open the Vault to unlock the epilogue.\n"
+	}
+	if HasEntered(runID) {
+		return page + "**Epilogue unlocked.** The relay lantern lights the path home. The keeper records your team as the crew that brought the light back.\n"
+	}
+	base := strings.TrimPrefix(packagePath, "gno.land")
+	return page + "**Ready to enter.** Either team member can unlock the epilogue.\n\n" +
+		"[Enter the bonus room](" + base + "$help&func=Enter&runID=" + path + ")\n"
+}

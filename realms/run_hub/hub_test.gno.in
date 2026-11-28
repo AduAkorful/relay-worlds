@@ -1,0 +1,164 @@
+package run_hub
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+
+	"gno.land/p/nt/testutils/v0"
+	"gno.land/p/nt/uassert/v0"
+	"@BONUS_PATH@"
+	"@LOBBY_PATH@"
+	"@SIGNAL_PATH@"
+	"@SWITCH_PATH@"
+	"@VAULT_PATH@"
+)
+
+const (
+	sequence = "violet amber copper white"
+	legend   = "amber=L white=W violet=G copper=O"
+	order    = "2 4 1 3"
+)
+
+var (
+	publisher = address("@PUBLISHER@")
+	playerA   = testutils.TestAddress("player-a")
+	playerB   = testutils.TestAddress("player-b")
+)
+
+type snapshot struct {
+	exists, accepted, signal, switches, won, entered bool
+	a, b, stage                                      string
+	available                                        bool
+	seq, key, switchOrder                            string
+}
+
+func progress(id int64) snapshot {
+	var s snapshot
+	s.exists, s.a, s.b, s.accepted, s.signal, s.switches, s.won, s.entered, s.stage,
+		s.available, s.seq, s.key, s.switchOrder = GetProgress(id)
+	return s
+}
+
+// Each helper sets the caller in the same frame as its one crossing call.
+
+func publishPuzzle(cur realm) {
+	testing.SetRealm(testing.NewUserRealm(publisher))
+	signal_room.PublishPuzzle(cross(cur), sequence, legend, order)
+}
+
+func create(cur realm) int64 {
+	testing.SetRealm(testing.NewUserRealm(playerA))
+	return lobby.CreateRun(cross(cur), playerB)
+}
+
+func accept(cur realm, id int64) {
+	testing.SetRealm(testing.NewUserRealm(playerB))
+	lobby.AcceptRun(cross(cur), id)
+}
+
+func decode(cur realm, id int64) {
+	testing.SetRealm(testing.NewUserRealm(playerA))
+	signal_room.Solve(cross(cur), id, "GLOW")
+}
+
+func align(cur realm, id int64) {
+	testing.SetRealm(testing.NewUserRealm(playerB))
+	switch_room.SetSwitches(cross(cur), id, order)
+}
+
+func open(cur realm, id int64) {
+	testing.SetRealm(testing.NewUserRealm(playerB))
+	vault.OpenVault(cross(cur), id)
+}
+
+func enter(cur realm, id int64) {
+	testing.SetRealm(testing.NewUserRealm(playerA))
+	bonus_room.Enter(cross(cur), id)
+}
+
+func path(id int64) string {
+	return strconv.FormatInt(id, 10)
+}
+
+func TestGetProgress_unknownRuns(t *testing.T) {
+	for _, id := range []int64{-1, 0, 424242} {
+		s := progress(id)
+		uassert.False(t, s.exists)
+		uassert.Equal(t, "unknown", s.stage)
+		uassert.Equal(t, "", s.a+s.b+s.seq+s.key+s.switchOrder)
+	}
+}
+
+func TestGetProgress_followsEveryStage(cur realm, t *testing.T) {
+	id := create(cur)
+	other := create(cur)
+
+	s := progress(id)
+	uassert.True(t, s.exists)
+	uassert.Equal(t, "invitation", s.stage)
+	uassert.Equal(t, playerA.String(), s.a)
+	uassert.Equal(t, playerB.String(), s.b)
+	uassert.False(t, s.available, "no clue before acceptance")
+
+	accept(cur, id)
+	s = progress(id)
+	uassert.Equal(t, "signal", s.stage)
+	uassert.False(t, s.available, "the puzzle is not published yet")
+
+	publishPuzzle(cur)
+	s = progress(id)
+	uassert.Equal(t, "signal", s.stage)
+	uassert.True(t, s.available)
+	uassert.Equal(t, sequence, s.seq)
+	uassert.Equal(t, legend, s.key)
+	uassert.Equal(t, "", s.switchOrder, "the order stays hidden before the solve")
+
+	decode(cur, id)
+	s = progress(id)
+	uassert.Equal(t, "switches", s.stage)
+	uassert.True(t, s.signal)
+	uassert.Equal(t, order, s.switchOrder)
+
+	align(cur, id)
+	uassert.Equal(t, "vault", progress(id).stage)
+	open(cur, id)
+	s = progress(id)
+	uassert.Equal(t, "bonus", s.stage)
+	uassert.True(t, s.won)
+	enter(cur, id)
+	s = progress(id)
+	uassert.Equal(t, "complete", s.stage)
+	uassert.True(t, s.accepted && s.signal && s.switches && s.won && s.entered)
+
+	o := progress(other)
+	uassert.Equal(t, "invitation", o.stage, "advancing one run leaves another untouched")
+	uassert.False(t, o.accepted || o.signal || o.switches || o.won || o.entered)
+}
+
+func TestRender_nextActionLinks(cur realm, t *testing.T) {
+	base := "/r/@PUBLISHER@/relay_worlds/"
+	id := create(cur)
+	p := path(id)
+
+	uassert.True(t, strings.Contains(Render(""), "[Back to the Lobby]("+base+"lobby/v1)"))
+	uassert.True(t, strings.Contains(Render(p), "[Accept invitation]("+base+"lobby/v1$help&func=AcceptRun&runID="+p+")"))
+	accept(cur, id)
+	uassert.True(t, strings.Contains(Render(p), "[Open Signal Room]("+base+"signal_room/v2:"+p+")"))
+	if signal_room.SwitchCount() == 0 {
+		publishPuzzle(cur)
+	}
+	decode(cur, id)
+	uassert.True(t, strings.Contains(Render(p), "[Open Switch Room]("+base+"switch_room/v1:"+p+")"))
+	align(cur, id)
+	uassert.True(t, strings.Contains(Render(p), "[Open the vault]("+base+"vault/v1$help&func=OpenVault&runID="+p+")"))
+	open(cur, id)
+	bonus := "/r/@BONUS_PUBLISHER@/relay_worlds/bonus_room/v1:" + p
+	uassert.True(t, strings.Contains(Render(p), "[Enter the bonus room]("+bonus+")"))
+	enter(cur, id)
+	uassert.True(t, strings.Contains(Render(p), "[View epilogue]("+bonus+")"))
+
+	for _, bad := range []string{"0", "01", "x", "99999999"} {
+		uassert.True(t, strings.Contains(Render(bad), "Run does not exist."), "path "+bad)
+	}
+}

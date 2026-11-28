@@ -1,0 +1,112 @@
+// Package run_hub presents the next action in an existing Relay Worlds run.
+package run_hub
+
+import (
+	"strconv"
+	"strings"
+
+	"@BONUS_PATH@"
+	"@LOBBY_PATH@"
+	"@SIGNAL_PATH@"
+	"@SWITCH_PATH@"
+	"@VAULT_PATH@"
+)
+
+// GetProgress returns a structured, read-only snapshot for a React or other
+// programmatic client. The realm interfaces remain authoritative for actions.
+func GetProgress(runID int64) (
+	exists bool,
+	playerA string,
+	playerB string,
+	accepted bool,
+	signalComplete bool,
+	switchesComplete bool,
+	vaultWon bool,
+	bonusEntered bool,
+	stage string,
+	puzzleAvailable bool,
+	sequence string,
+	legend string,
+	switchOrder string,
+) {
+	if runID <= 0 {
+		return false, "", "", false, false, false, false, false, "unknown", false, "", "", ""
+	}
+	playerAAddress, playerBAddress, accepted, exists := lobby.GetRun(runID)
+	if !exists {
+		return false, "", "", false, false, false, false, false, "unknown", false, "", "", ""
+	}
+	playerA = playerAAddress.String()
+	playerB = playerBAddress.String()
+	if !accepted {
+		return true, playerA, playerB, false, false, false, false, false, "invitation", false, "", "", ""
+	}
+	puzzleAvailable, sequence, legend, switchOrder = signal_room.GetClue(runID)
+	signalComplete = signal_room.IsComplete(runID)
+	if !signalComplete {
+		return true, playerA, playerB, true, false, false, false, false, "signal", puzzleAvailable, sequence, legend, ""
+	}
+	switchesComplete = switch_room.IsComplete(runID)
+	if !switchesComplete {
+		return true, playerA, playerB, true, true, false, false, false, "switches", puzzleAvailable, sequence, legend, switchOrder
+	}
+	vaultWon = vault.HasWon(runID)
+	if !vaultWon {
+		return true, playerA, playerB, true, true, true, false, false, "vault", puzzleAvailable, sequence, legend, switchOrder
+	}
+	bonusEntered = bonus_room.HasEntered(runID)
+	if !bonusEntered {
+		return true, playerA, playerB, true, true, true, true, false, "bonus", puzzleAvailable, sequence, legend, switchOrder
+	}
+	return true, playerA, playerB, true, true, true, true, true, "complete", puzzleAvailable, sequence, legend, switchOrder
+}
+
+// Render shows public progress and the next action for a canonical decimal run ID.
+func Render(path string) string {
+	page := "# Relay Worlds Run\n\n"
+	lobbyBase := strings.TrimPrefix("@LOBBY_PATH@", "gno.land")
+	lobbyLink := "[Back to the Lobby](" + lobbyBase + ")\n"
+	if path == "" {
+		return page + "Create an invitation in the Lobby. Then add a colon and the run ID to this page's URL and share it with your team.\n\n" + lobbyLink
+	}
+
+	id, err := strconv.ParseInt(path, 10, 64)
+	if err != nil || id <= 0 || strconv.FormatInt(id, 10) != path {
+		return page + "Run does not exist.\n\n" + lobbyLink
+	}
+	playerA, playerB, accepted, exists := lobby.GetRun(id)
+	if !exists {
+		return page + "Run does not exist.\n\n" + lobbyLink
+	}
+
+	page += "## Run " + path + "\n\nPlayer A · " + playerA.String() +
+		"\n\nPlayer B · " + playerB.String() + "\n\n" +
+		"Return to this shared link after signing an action and refresh to see the next step.\n\n"
+	if !accepted {
+		return page + "**Awaiting acceptance.** Player B must accept the invitation.\n\n" +
+			"[Accept invitation](" + lobbyBase + "$help&func=AcceptRun&runID=" + path + ")\n"
+	}
+	if !signal_room.IsComplete(id) {
+		signalBase := strings.TrimPrefix("@SIGNAL_PATH@", "gno.land")
+		return page + "**Awaiting signal.** Player A must decode the clue.\n\n" +
+			"[Open Signal Room](" + signalBase + ":" + path + ")\n"
+	}
+	if !switch_room.IsComplete(id) {
+		switchBase := strings.TrimPrefix("@SWITCH_PATH@", "gno.land")
+		return page + "**Awaiting switches.** Player B must set the switch order.\n\n" +
+			"[Open Switch Room](" + switchBase + ":" + path + ")\n"
+	}
+	if !vault.HasWon(id) {
+		vaultBase := strings.TrimPrefix("@VAULT_PATH@", "gno.land")
+		return page + "**Ready to open.** Either player can open the vault.\n\n" +
+			"[Open the vault](" + vaultBase + "$help&func=OpenVault&runID=" + path + ")\n"
+	}
+
+	bonusRun := strings.TrimPrefix("@BONUS_PATH@", "gno.land") + ":" + path
+	if !bonus_room.HasEntered(id) {
+		return page + "**Vault open.** Either player can unlock the epilogue.\n\n" +
+			"[Enter the bonus room](" + bonusRun + ")\n"
+	}
+	return page + "**Bonus unlocked.** Your team completed the run.\n\n" +
+		"[View epilogue](" + bonusRun + ")\n"
+}

@@ -1,0 +1,7 @@
+package lobby
+
+import "strings"
+
+func shareRunLink(runID string) string {
+	return " · [Share run](" + strings.TrimSuffix("@APP_URL@", "/") + "/run/" + runID + ")"
+}

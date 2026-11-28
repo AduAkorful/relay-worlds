@@ -1,0 +1,138 @@
+package vault
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+
+	"gno.land/p/nt/testutils/v0"
+	"gno.land/p/nt/uassert/v0"
+	"@LOBBY_PATH@"
+	"@SIGNAL_PATH@"
+	"@SWITCH_PATH@"
+)
+
+const order = "2 4 1 3"
+
+var (
+	publisher = address("@PUBLISHER@")
+	playerA   = testutils.TestAddress("player-a")
+	playerB   = testutils.TestAddress("player-b")
+	outsider  = testutils.TestAddress("outsider")
+)
+
+// Each helper sets the caller in the same frame as its one crossing call.
+
+func newRun(cur realm, accepted bool) int64 {
+	if signal_room.SwitchCount() == 0 {
+		testing.SetRealm(testing.NewUserRealm(publisher))
+		signal_room.PublishPuzzle(cross(cur), "violet amber copper white", "amber=L white=W violet=G copper=O", order)
+	}
+	testing.SetRealm(testing.NewUserRealm(playerA))
+	id := lobby.CreateRun(cross(cur), playerB)
+	if accepted {
+		testing.SetRealm(testing.NewUserRealm(playerB))
+		lobby.AcceptRun(cross(cur), id)
+	}
+	return id
+}
+
+func decode(cur realm, id int64) {
+	testing.SetRealm(testing.NewUserRealm(playerA))
+	signal_room.Solve(cross(cur), id, "GLOW")
+}
+
+func align(cur realm, id int64) {
+	testing.SetRealm(testing.NewUserRealm(playerB))
+	switch_room.SetSwitches(cross(cur), id, order)
+}
+
+func open(cur realm, from address, id int64) {
+	testing.SetRealm(testing.NewUserRealm(from))
+	OpenVault(cross(cur), id)
+}
+
+func path(id int64) string {
+	return strconv.FormatInt(id, 10)
+}
+
+func TestReads_unknownAndPendingRuns(cur realm, t *testing.T) {
+	uassert.False(t, HasWon(0))
+	uassert.False(t, IsMember(0, playerA))
+	uassert.False(t, HasWon(-1))
+
+	pending := newRun(cur, false)
+	uassert.False(t, IsMember(pending, playerA), "membership starts at acceptance")
+	uassert.False(t, IsMember(pending, playerB))
+
+	id := newRun(cur, true)
+	uassert.True(t, IsMember(id, playerA))
+	uassert.True(t, IsMember(id, playerB))
+	uassert.False(t, IsMember(id, outsider))
+	uassert.False(t, IsMember(id, publisher))
+	uassert.False(t, HasWon(id))
+}
+
+func TestOpenVault_rejectsUnknownIncompleteAndOutsiders(cur realm, t *testing.T) {
+	pending := newRun(cur, false)
+	id := newRun(cur, true)
+
+	uassert.AbortsWithMessage(t, cur, "Run does not exist.", func() { open(cur, playerA, 0) })
+	uassert.AbortsWithMessage(t, cur, "Player B must accept the invitation first.", func() { open(cur, playerB, pending) })
+	uassert.AbortsWithMessage(t, cur, "Player A must decode the signal first.", func() { open(cur, playerA, id) })
+	decode(cur, id)
+	uassert.AbortsWithMessage(t, cur, "Player B must set the switches first.", func() { open(cur, playerB, id) })
+	align(cur, id)
+	for _, wallet := range []address{outsider, publisher} {
+		uassert.AbortsWithMessage(t, cur, "Only a member of this run can open the Vault.", func() { open(cur, wallet, id) })
+	}
+	testing.SetRealm(testing.NewCodeRealm("gno.land/r/demo/relay_proxy"))
+	uassert.AbortsWithMessage(t, cur, "Connect a wallet and call the Vault directly.", func() {
+		OpenVault(cross(cur), id)
+	})
+	uassert.False(t, HasWon(id))
+}
+
+func TestOpenVault_eitherMemberRecordsOneWin(cur realm, t *testing.T) {
+	byA := newRun(cur, true)
+	byB := newRun(cur, true)
+	untouched := newRun(cur, true)
+	for _, id := range []int64{byA, byB, untouched} {
+		decode(cur, id)
+		align(cur, id)
+	}
+
+	open(cur, playerA, byA)
+	open(cur, playerB, byB)
+	uassert.True(t, HasWon(byA))
+	uassert.True(t, HasWon(byB))
+	uassert.False(t, HasWon(untouched), "a win in one run must not open another")
+
+	before := wins.Size()
+	open(cur, playerB, byA)
+	open(cur, playerA, byA)
+	uassert.Equal(t, before, wins.Size(), "repeat opens keep a single win record")
+	uassert.True(t, HasWon(byA))
+}
+
+func TestRender_states(cur realm, t *testing.T) {
+	pending := newRun(cur, false)
+	id := newRun(cur, true)
+	base := "/r/@PUBLISHER@/relay_worlds/"
+
+	uassert.True(t, strings.Contains(Render(""), "[Lobby]("+base+"lobby/v1)"))
+	uassert.True(t, strings.Contains(Render(path(pending)), "**Awaiting acceptance.**"))
+	uassert.True(t, strings.Contains(Render(path(id)), "[Signal Room]("+base+"signal_room/v2:"+path(id)+")"))
+	decode(cur, id)
+	uassert.True(t, strings.Contains(Render(path(id)), "[Switch Room]("+base+"switch_room/v1:"+path(id)+")"))
+	align(cur, id)
+	ready := Render(path(id))
+	uassert.True(t, strings.Contains(ready, "**Ready to open.**"))
+	uassert.True(t, strings.Contains(ready, "$help&func=OpenVault&runID="+path(id)+")"))
+	open(cur, playerA, id)
+	uassert.True(t, strings.Contains(Render(path(id)), "**Vault open.**"))
+
+	for _, bad := range []string{"0", "01", "x", "99999999"} {
+		uassert.True(t, strings.Contains(Render(bad), "Run does not exist."), "path "+bad)
+	}
+}
