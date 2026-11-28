@@ -1,0 +1,24 @@
+Copyright (c) 2026 AduAkorful. All rights reserved.
+
+This repository is published so that its source can be read and evaluated. No
+license to copy, modify, distribute, sublicense, or deploy any part of it is
+granted, except as stated below.
+
+1. Evaluation. You may view this source code, and run it locally or on a test
+   network, solely to review or judge Relay Worlds.
+
+2. Bonus room integrations. You may copy, modify, and deploy the reference
+   Bonus Room in realms/bonus_room/ to build your own room that integrates with
+   a Relay Worlds deployment through the Vault's public interface (HasWon and
+   IsMember). Your room remains your own work.
+
+3. Deployed realms. Calling or importing Relay Worlds realms that are already
+   deployed on a Gno.land network, through their public functions, does not
+   require any license under this notice.
+
+Code deployed to a Gno.land network is also subject to that network's terms,
+including the Gno.land Contributor License Agreement.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM,
+DAMAGES, OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.

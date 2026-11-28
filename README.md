@@ -1,0 +1,69 @@
+# Relay Worlds
+
+Relay Worlds is a two-player escape room built from independently deployed Gno.land realms. A run descends through floors. The seats swap each floor, the pair can bank the floors they have cleared, and a guest room reads the result from the world's record.
+
+The React app reads the directory, watches a format 3 run, signs a floor with Adena, and lists a wallet's runs, each tier's board, how to play, and a share link. The Lantern realms are in [`deploy/onyx/`](deploy/onyx) and are not uploaded. The design of those realms is in [docs/architecture.md](docs/architecture.md).
+
+## Status
+
+| | |
+| --- | --- |
+| Network | Onyx testnet (`onyx-1`) |
+| Player app | Pending public hosting |
+| Realms | Lantern bundle is in [`deploy/onyx/`](deploy/onyx) and is not uploaded. The earlier Lobby and Signal Room uploads are unused. |
+| Demo video | Pending |
+
+The Lantern realms have been played locally with signed transactions on `gnodev` by `scripts/play-lantern`. Nothing is deployed to Onyx yet.
+
+## How to play
+
+Open a world from the directory. A wallet that holds a seat can play the current floor. Anyone else watches the run the chain already has.
+
+1. Open a world, then rejoin a run by its number. The page is `/w/<world>/run/<id>`.
+2. The floor replay is `/w/<world>/run/<id>/floor/<n>`. It shows the hub's own sentence. A split floor stays sealed until the chain records the solve.
+3. After a win, the page reads the result and independently loads guest rooms. Reviewed guests can be entered in the app.
+
+Anyone with the link can follow the run without a wallet. Proof lines use the block height and a gnoweb link. A finished run can copy or share that link. `/runs` lists the connected wallet's runs, and `/how-to-play` explains the seats. The world page ranks each tier from the record.
+
+## Run the player app
+
+```bash
+cd frontend
+cp .env.example .env.local   # or .env.onyx.example for the Onyx deployment
+npm ci
+npm run dev
+```
+
+Every value in `.env.local` must point at the same deployment: the RPC URL, chain ID, gnoweb URL, and the directory package path. World, lobby, record, and guest-room paths come from that directory. The app has no defaults and reports any missing value. `VITE_TX_URL_TEMPLATE` and the exact-path `VITE_REVIEWED_GUEST_PATHS` list are optional.
+
+To host it, build with `npm run build` and serve `dist/` with unknown paths rewritten to `index.html`. `vercel.json` and `public/_redirects` (Netlify) already do this.
+
+## Build your own room
+
+Read the world's record and check two reads before granting access. `lobby` is the world's Lobby path from the directory. The record keeps each Lobby's run numbers apart.
+
+```go
+record.IsMember(lobby, runID, cur.Previous().Address()) // the caller is a seat on a recorded run
+record.HasWon(lobby, runID)                             // the run finished or banked
+```
+
+Deploy your room under your own namespace and register it in the directory. The record needs no changes. Start from [`realms/lantern/bonus`](realms/lantern/bonus). The earlier example that imports the Vault is [`realms/bonus_room`](realms/bonus_room/bonus.gno.in).
+
+## Develop
+
+| Task | Command |
+| --- | --- |
+| Realm unit tests, lint, bundle check | `GNO=… GNOROOT=… scripts/test-realms` |
+| Player app tests | `cd frontend && npm test` |
+| Prepare the Lantern bundle | `scripts/prepare-realms <publisher> <out-dir> <bonus-publisher>` |
+| Signed end-to-end suite | `scripts/verify-realms --shared-run` |
+
+Use the official **Gno v1.8.0-rc.1** tools ([release](https://github.com/gnolang/gno/releases/tag/v1.8.0-rc.1)) and verify them against the release checksums.
+
+- [Architecture](docs/architecture.md): realms, rules, extension contract, and the player app
+- [Deploying and verifying](docs/deploy.md): local `gnodev`, Onyx, and the signed suites
+- [Testing](docs/testing.md): what each test layer covers
+
+## License
+
+Copyright 2026 AduAkorful. All rights reserved. The source is published for reading and evaluation. You may copy and adapt the reference Bonus Room to build your own room. See [LICENSE](LICENSE).
