@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Starts a fresh local gnodev and plays the Lantern runs.
+# The test1 seed is read from the pinned toolchain and is not written here.
+# Player seeds stay in the temp gnokey home.
+set -euo pipefail
+
+repo=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+gno_root=${GNOROOT:-/tmp/rw-gno/root}
+gnokey=${GNOKEY:-/tmp/rw-gno/gnokey}
+gnodev=${GNODEV:-/tmp/rw-gno/gnodev}
+remote=${REMOTE:-127.0.0.1:26757}
+rpc=${RPC:-http://127.0.0.1:26757}
+gnoweb=${GNOWEB:-http://127.0.0.1:8891}
+key_home=${KEY_HOME:-/tmp/rw-play-keys}
+password=${PASSWORD:-pw}
+pilot_pairs=${PILOT_PAIRS:-1}
+if [[ ! "$pilot_pairs" =~ ^[1-5]$ ]]; then
+  echo "PILOT_PAIRS must be between 1 and 5." >&2
+  exit 1
+fi
+publisher=g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5
+log=/tmp/rw-play-gnodev.log
+
+if [[ ! -x "$gnokey" || ! -x "$gnodev" ]]; then
+  echo "The pinned gno toolchain is not at /tmp/rw-gno." >&2
+  exit 1
+fi
+
+listener=$(ss -ltnp 2>/dev/null | sed -n "s/.*:26757 .*pid=\\([0-9]*\\).*/\\1/p" | head -1 || true)
+if [[ -n "${listener}" ]]; then
+  args=$(ps -p "$listener" -o args= || true)
+  case "$args" in
+    *gnodev*) kill "$listener" || true; sleep 1 ;;
+    *) echo "127.0.0.1:26757 is already in use." >&2; exit 1 ;;
+  esac
+fi
+
+rm -rf "$key_home"
+mkdir -p "$key_home"
+
+seed=$(sed -n 's/.*DefaultAccount_Seed[[:space:]]*=[[:space:]]*"\(.*\)".*/\1/p' "$gno_root/gno.land/pkg/integration/node_testing.go")
+if [[ -z "$seed" ]]; then
+  echo "The toolchain seed constant is missing." >&2
+  exit 1
+fi
+printf '%s\n%s\n%s\n' "$seed" "$password" "$password" | "$gnokey" add test1 -home "$key_home" -recover -insecure-password-stdin -nobackup >/tmp/rw-play-test1.txt
+unset seed
+got=$(grep -oE 'g1[0-9a-z]{38}' /tmp/rw-play-test1.txt | head -1)
+rm -f /tmp/rw-play-test1.txt
+if [[ "$got" != "$publisher" ]]; then
+  echo "test1 did not match the local publisher." >&2
+  exit 1
+fi
+
+add_player() {
+  local name=$1
+  printf '%s\n%s\n' "$password" "$password" | "$gnokey" add "$name" -home "$key_home" -insecure-password-stdin -nobackup >"/tmp/rw-play-${name}.txt"
+  grep -oE 'g1[0-9a-z]{38}' "/tmp/rw-play-${name}.txt" | head -1
+  rm -f "/tmp/rw-play-${name}.txt"
+}
+player_a=$(add_player player-a)
+player_b=$(add_player player-b)
+pilot_accounts=()
+for ((number = 2; number <= pilot_pairs; number++)); do
+  extra_a=$(add_player "pilot-a-$number")
+  extra_b=$(add_player "pilot-b-$number")
+  pilot_accounts+=(-add-account "${extra_a}=10000000000ugnot" -add-account "${extra_b}=10000000000ugnot")
+  export "PILOT_A_$number=$extra_a" "PILOT_B_$number=$extra_b"
+done
+export PILOT_PAIRS="$pilot_pairs"
+
+GNOROOT=$gno_root "$gnodev" local \
+  -C "$repo/realms" \
+  -root "$gno_root" \
+  -chain-id dev \
+  -node-rpc-listener "$remote" \
+  -web-listener 127.0.0.1:8891 \
+  -no-watch \
+  -add-account "${player_a}=10000000000ugnot" \
+  -add-account "${player_b}=10000000000ugnot" \
+  "${pilot_accounts[@]}" \
+  >"$log" 2>&1 &
+node_pid=$!
+
+ready=0
+for _ in $(seq 1 60); do
+  if curl -sf "$rpc/status" >/dev/null; then
+    ready=1
+    break
+  fi
+  if ! kill -0 "$node_pid" 2>/dev/null; then
+    echo "gnodev stopped before it was ready." >&2
+    exit 1
+  fi
+  sleep 0.5
+done
+if [[ "$ready" != 1 ]]; then
+  echo "gnodev did not open $rpc." >&2
+  kill "$node_pid" || true
+  exit 1
+fi
+
+export RPC=$rpc REMOTE=$remote GNOKEY=$gnokey KEY_HOME=$key_home PASSWORD=$password
+export PLAYER_A=$player_a PLAYER_B=$player_b PUBLISHER=$publisher GNOWEB=$gnoweb
+node --experimental-strip-types --import "$repo/scripts/play-loader.mjs" "$repo/scripts/play-lantern.ts"
+echo "gnodev pid $node_pid is still listening on $remote" >&2
