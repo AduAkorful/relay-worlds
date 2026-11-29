@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
 # Writes one deployment: the shared libraries, the directory, and for every world
 # in realms/worlds.conf its rooms and, when it has one, its reference guest room.
-# realms/lantern is the template for every world. The sources keep the local test
-# publishers. This script rewrites those publishers to the addresses it is given,
-# and each world's path and marked values (// world:id and so on) to that world's.
+# realms/lantern is the shared Lobby, record, door, and hub. A line's kind chooses
+# the floor rooms: lantern copies the Signal Room and the Switch Room, orchard
+# copies realms/kinds/orchard/hillside, and duel copies realms/kinds/duel/hall.
+# A kind's library (realms/lib/<kind>) is copied only when a world uses that kind.
+# The sources keep the local test publishers.
+# This script rewrites those publishers to the addresses it is given, and each
+# world's path and marked values (// world:id and so on) to that world's.
 #
 # RELAY_WORLDS_CONF names another worlds file. RELAY_WORLDS_TESTS=1 keeps the
-# _test.gno files, so scripts/test-realms can test a generated world.
+# _test.gno files, so scripts/test-realms can test a generated world. An orchard
+# or duel world's shared packages still drop those tests, because they call the
+# Signal Room. That world's play package tests them with its own floor room.
 set -euo pipefail
 
 address_pattern='^g1[023456789acdefghjklmnpqrstuvwxyz]{38}$'
@@ -42,21 +48,58 @@ copy_pkg() {
   shopt -u nullglob
 }
 
-# Copies one template package as a world's package and fills in the marked values.
-world_pkg() {
-  local pkg=$1
-  copy_pkg "$repo/realms/$template/$pkg" "$W_ID/$pkg"
+# Fills in the marked values and retargets this world's room paths.
+mark_dir() {
+  local dir=$1
   local file
-  for file in "$output/$W_ID/$pkg"/*; do
+  shopt -s nullglob
+  for file in "$dir"/*; do
+    [[ -f $file ]] || continue
     perl -i -pe '
       s{relay_worlds/'"$template"'/}{relay_worlds/$ENV{W_ID}/}g;
+      s{relay_worlds/(?:orchard|duel)/(lobby|record|vault|hub|bonus|hillside|hall|play)/}{relay_worlds/$ENV{W_ID}/$1/}g;
       s{"[^"]*"(\s*// world:id)$}{"$ENV{W_ID}"$1};
       s{"[^"]*"(\s*// world:name)$}{"$ENV{W_NAME}"$1};
       s{"[^"]*"(\s*// world:salt)$}{"$ENV{W_SALT}"$1};
       s{"[^"]*"(\s*// world:guest_title)$}{"$ENV{W_TITLE}"$1};
       s{"[^"]*"(\s*// world:epilogue)$}{"$ENV{W_EPILOGUE}"$1};
     ' "$file"
+    local room="" lib=""
+    case $W_KIND in
+      orchard) room=hillside lib=orchard ;;
+      duel) room=hall lib=duel ;;
+    esac
+    if [[ -n $room ]]; then
+      ROOM=$room LIB=$lib perl -i -pe '
+        s{signal/v1" // world:floor}{$ENV{ROOM}/v1" // world:floor}g;
+        s{return tier\.Tiers\(\) // world:tiers}{return $ENV{LIB}.Tiers() // world:tiers};
+      ' "$file"
+      if grep -q "return $lib.Tiers()" "$file" && ! grep -q "relay_worlds/$lib/v1" "$file"; then
+        LIB=$lib perl -i -0pe 's{(\t"gno\.land/p/[^"]+/relay_worlds/)tier/v1"}{$1$ENV{LIB}/v1"\n$1tier/v1"}' "$file"
+      fi
+    fi
+    if [[ $W_KIND == orchard || $W_KIND == duel ]]; then
+      # Orchard and the Duel hide nothing, so their Lobby and record take open runs only.
+      perl -i -pe 's{false(\s*// world:open)$}{true$1}' "$file"
+    fi
+    if [[ $W_KIND == duel ]]; then
+      # The Duel's seats play each other, so the record and hub name a winner and keep a table of players.
+      perl -i -pe 's{false(\s*// world:versus)$}{true$1}' "$file"
+    fi
   done
+  shopt -u nullglob
+}
+
+# Copies one template package as a world's package.
+# The second argument is "keep" or "drop" for that package's tests.
+world_pkg() {
+  local pkg=$1
+  local tests=$2
+  copy_pkg "$repo/realms/$template/$pkg" "$W_ID/$pkg"
+  if [[ $tests == drop ]]; then
+    rm -f -- "$output/$W_ID/$pkg"/*_test.gno
+  fi
+  mark_dir "$output/$W_ID/$pkg"
 }
 
 [[ -f $conf ]] || { echo "No worlds file at $conf." >&2; exit 2; }
@@ -64,9 +107,10 @@ worlds=()
 declare -A seen_id=() seen_salt=()
 while IFS= read -r line || [[ -n $line ]]; do
   [[ -z ${line//[[:space:]]/} || $line == \#* ]] && continue
-  IFS='|' read -r id name salt title epilogue extra <<<"$line"
+  IFS='|' read -r id name salt kind title epilogue extra <<<"$line"
   if [[ -n ${extra:-} || ! $id =~ ^[a-z][a-z0-9_]{1,30}$ || ! $name =~ ^[A-Z][A-Za-z0-9\ \']{0,39}$ \
-     || ! $salt =~ ^[a-z0-9][a-z0-9_.-]{1,39}$ || $line == *'"'* || $line == *\\* \
+     || ! $salt =~ ^[a-z0-9][a-z0-9_.-]{1,39}$ || ( $kind != lantern && $kind != orchard && $kind != duel ) \
+     || $line == *'"'* || $line == *\\* \
      || ( -n $title && -z $epilogue ) || ( -z $title && -n $epilogue ) || ${#title} -gt 60 || ${#epilogue} -gt 400 ]]; then
     echo "Invalid world line in $conf: $line" >&2
     exit 2
@@ -84,12 +128,41 @@ copy_pkg "$repo/realms/lib/tier" lib/tier
 copy_pkg "$repo/realms/lib/board" lib/board
 copy_pkg "$repo/realms/lib/puzzle" lib/puzzle
 copy_pkg "$repo/realms/lib/progress" lib/progress
+for line in "${worlds[@]}"; do
+  IFS='|' read -r _ _ _ kind _ <<<"$line"
+  if [[ ( $kind == orchard || $kind == duel ) && ! -d $output/lib/$kind ]]; then
+    copy_pkg "$repo/realms/lib/$kind" "lib/$kind"
+  fi
+done
 copy_pkg "$repo/realms/directory" directory
 for line in "${worlds[@]}"; do
-  IFS='|' read -r W_ID W_NAME W_SALT W_TITLE W_EPILOGUE <<<"$line"
-  export W_ID W_NAME W_SALT W_TITLE W_EPILOGUE
-  for pkg in lobby record signal switch_room vault hub; do world_pkg "$pkg"; done
-  if [[ -n $W_TITLE ]]; then world_pkg bonus; fi
+  IFS='|' read -r W_ID W_NAME W_SALT W_KIND W_TITLE W_EPILOGUE <<<"$line"
+  export W_ID W_NAME W_SALT W_KIND W_TITLE W_EPILOGUE
+  case $W_KIND in
+    lantern)
+      for pkg in lobby record signal switch_room vault hub; do world_pkg "$pkg" keep; done
+      ;;
+    orchard|duel)
+      room=hillside
+      [[ $W_KIND == duel ]] && room=hall
+      for pkg in lobby record vault hub; do world_pkg "$pkg" drop; done
+      copy_pkg "$repo/realms/kinds/$W_KIND/$room" "$W_ID/$room"
+      mark_dir "$output/$W_ID/$room"
+      if [[ $keep_tests == 1 ]]; then
+        copy_pkg "$repo/realms/kinds/$W_KIND/play" "$W_ID/play"
+        mark_dir "$output/$W_ID/play"
+      fi
+      ;;
+    *)
+      echo "Unknown kind $W_KIND." >&2
+      exit 2
+      ;;
+  esac
+  if [[ -n $W_TITLE ]]; then
+    # The guest room's tests write Lantern-style results. A duel's record takes
+    # only finished games with a winner, so its play package tests the guest room.
+    if [[ $W_KIND == duel ]]; then world_pkg bonus drop; else world_pkg bonus keep; fi
+  fi
 done
 touch -- "$output/gnowork.toml"
 
@@ -102,13 +175,23 @@ printf '%s\n' \
   "Puzzle: $pure/puzzle/v1" \
   "Progress: $pure/progress/v1" \
   "Directory: $core/directory/v1"
+[[ -d $output/lib/orchard ]] && printf '%s\n' "Orchard: $pure/orchard/v1"
+[[ -d $output/lib/duel ]] && printf '%s\n' "Duel rules: $pure/duel/v1"
 for line in "${worlds[@]}"; do
-  IFS='|' read -r id name _ title _ <<<"$line"
+  IFS='|' read -r id name _ kind title _ <<<"$line"
   printf '%s\n' \
     "$name Lobby: $core/$id/lobby/v1" \
-    "$name record: $core/$id/record/v1" \
-    "$name Signal Room: $core/$id/signal/v1" \
-    "$name Switch Room: $core/$id/switch_room/v1" \
+    "$name record: $core/$id/record/v1"
+  if [[ $kind == lantern ]]; then
+    printf '%s\n' \
+      "$name Signal Room: $core/$id/signal/v1" \
+      "$name Switch Room: $core/$id/switch_room/v1"
+  elif [[ $kind == orchard ]]; then
+    printf '%s\n' "$name hillside: $core/$id/hillside/v1"
+  else
+    printf '%s\n' "$name hall: $core/$id/hall/v1"
+  fi
+  printf '%s\n' \
     "$name door: $core/$id/vault/v1" \
     "$name Run Hub: $core/$id/hub/v1"
   if [[ -n $title ]]; then printf '%s\n' "$name guest room: gno.land/r/$bonus/relay_worlds/$id/bonus/v1"; fi

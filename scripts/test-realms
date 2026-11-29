@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests the world template (realms/lantern) in place, lints it, generates a second
-# world from it and tests that too, and checks that deploy/onyx matches
-# scripts/prepare-realms.
+# world from it and tests that too, generates an Orchard and a Duel world and tests their rooms,
+# and checks that deploy/onyx matches scripts/prepare-realms.
 set -euo pipefail
 
 : "${GNO:=gno}"
@@ -39,8 +39,8 @@ done
 
 echo '== a second world generated from the template'
 # A made-up world, so every world-specific value has to come from the worlds file.
-printf '%s\n' "lantern|Lantern|lantern-v1|The keeper's epilogue|The relay lantern lights the path home." \
-  "templatecheck|Template Check|templatecheck-v1|The check room|A line only this test world uses." > "$work/worlds.conf"
+printf '%s\n' "lantern|Lantern|lantern-v1|lantern|The keeper's epilogue|The relay lantern lights the path home." \
+  "templatecheck|Template Check|templatecheck-v1|lantern|The check room|A line only this test world uses." > "$work/worlds.conf"
 RELAY_WORLDS_CONF="$work/worlds.conf" RELAY_WORLDS_TESTS=1 "$repo/scripts/prepare-realms" \
   g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5 "$work/generated" g1vfhkuatn94c82cnvd9eksetjta047h6l4aup75 >/dev/null
 if grep -rniq lantern "$work/generated/templatecheck"; then
@@ -55,6 +55,34 @@ done
 
 echo '== puzzle fixtures'
 node --experimental-strip-types "$repo/realms/lib/puzzle/port/check-fixtures.mjs"
+
+# Orchard and the Duel are generated here whether or not realms/worlds.conf lists them,
+# so their floor rooms and the shared rooms they drive stay tested.
+for kind in orchard duel; do
+  case $kind in
+    orchard) room=hillside line="orchard|Orchard|orchard-v1|orchard|The cider press|The press turns. The keeper writes your harvest in the orchard book." ;;
+    duel) room=hall line="duel|Duel|duel-v1|duel|The trophy wall|The hall falls quiet. Your names go up on the wall beside the last game." ;;
+  esac
+  echo "== $kind world"
+  printf '%s\n' "$line" > "$work/$kind.conf"
+  RELAY_WORLDS_CONF="$work/$kind.conf" RELAY_WORLDS_TESTS=1 "$repo/scripts/prepare-realms" \
+    g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5 "$work/$kind" g1vfhkuatn94c82cnvd9eksetjta047h6l4aup75 >/dev/null
+  if grep -rniq lantern "$work/$kind/$kind"; then
+    grep -rni lantern "$work/$kind/$kind" >&2
+    echo "The $kind world has a Lantern value without a // world: marker." >&2
+    exit 1
+  fi
+  for pkg in "$room" bonus play; do
+    echo "== gno test ($kind $pkg)"
+    (cd "$work/$kind/$kind/$pkg" && "$GNO" test .)
+    echo "== gno lint ($kind $pkg)"
+    (cd "$work/$kind/$kind/$pkg" && "$GNO" lint .)
+  done
+  for pkg in lobby record vault hub; do
+    echo "== gno lint ($kind $pkg)"
+    (cd "$work/$kind/$kind/$pkg" && "$GNO" lint .)
+  done
+done
 
 echo '== committed Onyx bundle matches the sources'
 onyx="$repo/deploy/onyx"
