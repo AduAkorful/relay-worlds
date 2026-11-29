@@ -3,7 +3,7 @@ import type { AccountSheet } from "../wallet/account";
 import { actionLabel } from "../wallet/actions";
 
 export type TxSheet =
-  | { stage: "confirm"; title: string; facts: [string, string][]; busy: boolean; fallback: string; onSign: () => void }
+  | { stage: "confirm"; title: string; facts: [string, string][]; busy: boolean; fallback: string; onSign: () => void; signLabel?: string }
   | { stage: "broadcast"; hash: string; txUrl: string; action: string }
   | { stage: "unknown"; hash: string; txUrl: string; action: string; onResume: () => void }
   | { stage: "confirmed"; title: string; detail: string; link?: [string, string] }
@@ -123,7 +123,7 @@ function TxBody({ sheet, onDismiss }: { sheet: TxSheet; onDismiss: () => void })
           {!sheet.busy && sheet.fallback && <a className="quiet-button" href={sheet.fallback}>Open the form instead</a>}
           <div className="sheet-actions">
             <button className="quiet-button" type="button" onClick={onDismiss} disabled={sheet.busy}>Cancel</button>
-            <button className="flame-button" type="button" onClick={sheet.onSign} disabled={sheet.busy}>{sheet.busy ? "Waiting for Adena…" : "Sign with Adena"}</button>
+            <button className="flame-button" type="button" onClick={sheet.onSign} disabled={sheet.busy}>{sheet.busy ? "Waiting for Adena…" : sheet.signLabel ?? "Sign with Adena"}</button>
           </div>
         </div>
       </>
