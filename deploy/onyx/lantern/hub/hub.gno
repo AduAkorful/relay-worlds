@@ -6,17 +6,15 @@
 package hub
 
 import (
-	"encoding/hex"
 	"strconv"
 	"strings"
 
 	"gno.land/p/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/progress/v1"
-	"gno.land/p/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/puzzle/v1"
 	"gno.land/p/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/run/v1"
 	"gno.land/p/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/tier/v1"
 	"gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/lantern/lobby/v1"
 	"gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/lantern/record/v1"
-	"gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/lantern/signal/v1"
+	floorRoom "gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/lantern/signal/v1" // world:floor
 	"gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/lantern/vault/v1"
 )
 
@@ -25,9 +23,9 @@ const (
 	worldName   = "Lantern" // world:name
 	packagePath = "gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/lantern/hub/v1"
 	lobbyPath   = "gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/lantern/lobby/v1"
-	signalPath  = "gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/lantern/signal/v1"
-	switchPath  = "gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/lantern/switch_room/v1"
 	vaultPath   = "gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/lantern/vault/v1"
+	// versus is true for a world whose seats play each other. Its board is a table of players.
+	versus = false // world:versus
 )
 
 // Progress is the run page's snapshot. format is the progress library's format.
@@ -42,34 +40,9 @@ func Progress(runID int64) string {
 	return progress.Encode(shot(runID, playerA, playerB, tierID, split, accepted, ready))
 }
 
-// Replay is one floor. A split floor that is not solved stays sealed.
+// Replay is one floor. The floor room decides what a spectator can read.
 func Replay(runID int64, floor int) string {
-	_, _, tierID, split, _, ready, exists := lobby.GetRun(runID)
-	if !exists {
-		return "Run does not exist.\n"
-	}
-	if floor < 1 || floor > tier.Floors(tierID) {
-		return "That floor is outside this tier.\n"
-	}
-	if !ready {
-		return "This run is not ready.\n"
-	}
-	_, _, _, _, codeAt, _, revealed, order := signal.Floor(runID, floor)
-	misses := missLine(runID, floor)
-	if codeAt == 0 {
-		if _, yes := signal.Kept(runID); yes {
-			return "The floors are clear.\n\n" + misses
-		}
-		if split {
-			return "Sealed until this floor is solved.\n\n" + misses
-		}
-		return signal.GetClue(runID, floor) + "\n\nThis floor is not solved yet.\n\n" + misses
-	}
-	text := puzzle.DescribeCode(puzzle.GenerateCode(seed(runID, floor), keyBytes(revealed, split), tierID, floor))
-	if order != "" {
-		text += "\n" + order
-	}
-	return text + "\n\n" + misses
+	return floorRoom.Replay(runID, floor)
 }
 
 // Board is one tier's ranked finishes.
@@ -112,17 +85,17 @@ func Render(path string) string {
 }
 
 func shot(runID int64, playerA, playerB address, tierID string, split, accepted, ready bool) progress.Snapshot {
-	reason, endFloor, ended := signal.Ended(runID)
-	kept, sealed := signal.Kept(runID)
-	n := tier.Floors(tierID)
+	reason, endFloor, ended := floorRoom.Ended(runID)
+	kept, sealed := floorRoom.Kept(runID)
+	n := floorRoom.Floors(tierID)
 	floors := make([]progress.Floor, n)
 	if ready {
 		for i := 1; i <= n; i++ {
-			missCode, missSequence, hintCode, hintSequence, codeAt, sequenceAt, revealed, _ := signal.Floor(runID, i)
+			missCode, missSequence, hintCode, hintSequence, codeAt, sequenceAt, revealed, detail := floorRoom.View(runID, i)
 			floors[i-1] = progress.Floor{
 				MissCode: missCode, MissSequence: missSequence,
 				HintCode: hintCode, HintSequence: hintSequence,
-				CodeHeight: codeAt, SequenceHeight: sequenceAt, Key: revealed,
+				CodeHeight: codeAt, SequenceHeight: sequenceAt, Key: revealed, Detail: detail,
 			}
 		}
 	}
@@ -145,7 +118,7 @@ func shot(runID int64, playerA, playerB address, tierID string, split, accepted,
 		SeatA: playerA.String(), SeatB: playerB.String(),
 		TriesLeft: left, TriesUnlimited: unlimited, HintLevel: hint,
 		BudgetStart: budgetStart(runID, accepted, floor, floors),
-		BudgetLen:   tier.Budget(tierID),
+		BudgetLen:   floorRoom.Budget(tierID),
 		BankSeat:    bankSeat, BankAt: bankAt, Banked: banked,
 		Failed: reasonIf(ended, reason), Rank: record.RankOf(lobbyPath, runID),
 		PubA: jsonField(keys, "pubA"), PubB: jsonField(keys, "pubB"), Anchor: jsonField(keys, "anchor"),
@@ -169,12 +142,16 @@ func place(runID int64, accepted, ready, ended bool, endFloor int, sealed bool, 
 	if !ready {
 		return progress.StageInvitation, 0
 	}
-	floor, room := signal.Stage(runID)
+	floor, room := floorRoom.Stage(runID)
 	switch room {
 	case "sequence":
 		return progress.StageSequence, floor
 	case "finale":
 		return progress.StageFinale, floor
+	case "orchard":
+		return progress.StageOrchard, floor
+	case "duel":
+		return progress.StageDuel, floor
 	default:
 		return progress.StageCode, floor
 	}
@@ -262,7 +239,7 @@ func runPage(id int64) string {
 		"\n\nPlayer B · " + playerB.String() +
 		"\n\n" + tierTitle(tierID) + " · " + splitLine(split) + "\n\n"
 	base := web(packagePath)
-	for floor := 1; floor <= tier.Floors(tierID); floor++ {
+	for floor := 1; floor <= floorRoom.Floors(tierID); floor++ {
 		page += "[Floor " + strconv.Itoa(floor) + "](" + base + ":" + path + "/floor/" + strconv.Itoa(floor) + ")\n\n"
 	}
 	if !accepted {
@@ -272,43 +249,31 @@ func runPage(id int64) string {
 		return page + "**Awaiting acceptance.** Player B must accept the invitation.\n\n" +
 			"[Accept invitation](" + web(lobbyPath) + "$help&func=AcceptRun&runID=" + path + ")\n"
 	}
-	if reason, floor, yes := signal.Ended(id); yes {
+	if reason, floor, yes := floorRoom.Ended(id); yes {
 		return page + "**This run has ended.**\n\nFloor " + strconv.Itoa(floor) + " · " + reason + "\n"
 	}
 	if vault.HasWon(id) {
 		return page + "**Vault open.**\n\nFind guest rooms in the directory.\n"
 	}
-	if _, yes := signal.Kept(id); yes {
+	if _, yes := floorRoom.Kept(id); yes {
 		return page + "**Banked.** Either player can open the vault.\n\n" +
 			"[Open the vault](" + web(vaultPath) + "$help&func=OpenVault&runID=" + path + ")\n"
 	}
 	if !ready {
 		return page + "This run is not ready.\n"
 	}
-	floor, room := signal.Stage(id)
+	_, room := floorRoom.Stage(id)
+	if room == "finale" && versus {
+		return page + "**The game is over.** Either player can open the door to record it.\n\n" +
+			"[Open the vault](" + web(vaultPath) + "$help&func=OpenVault&runID=" + path + ")\n"
+	}
 	if room == "finale" {
 		return page + "**Ready to open.** The floors are clear.\n\n" +
 			"[Open the vault](" + web(vaultPath) + "$help&func=OpenVault&runID=" + path + ")\n"
 	}
-	actor := "Player A"
-	if room == "sequence" {
-		if run.Seat(floor, run.Sequence) == run.SeatB {
-			actor = "Player B"
-		}
-		page += "**Floor " + strconv.Itoa(floor) + " · switches.** " + actor + " sets the order.\n\n" +
-			"[Open Switch Room](" + web(switchPath) + ":" + path + ")\n"
-		return page
-	}
-	if run.Seat(floor, run.Code) == run.SeatB {
-		actor = "Player B"
-	}
-	page += "**Floor " + strconv.Itoa(floor) + " · code.** " + actor + " solves the Signal Room.\n\n" +
-		"[Open Signal Room](" + web(signalPath) + ":" + path + ")\n"
-	if floor > 1 {
-		miss, _, _, _, codeAt, _, _, _ := signal.Floor(id, floor)
-		if miss == 0 && codeAt == 0 {
-			page += "\n[Bank the floors cleared so far](" + web(vaultPath) + "$help&func=Bank&runID=" + path + ")\n"
-		}
+	page += floorRoom.RoomLine(id)
+	if _, yes := floorRoom.BankOpen(id); yes {
+		page += "\n[Bank the floors cleared so far](" + web(vaultPath) + "$help&func=Bank&runID=" + path + ")\n"
 	}
 	if raw := vault.BankOf(id); raw != "" {
 		page += "\nA bank is proposed.\n"
@@ -317,7 +282,25 @@ func runPage(id int64) string {
 }
 
 func boardSection(tierID string) string {
+	if versus {
+		return standingsSection(tierID)
+	}
 	return boardMode(tierID, true) + "\n" + boardMode(tierID, false)
+}
+
+// standingsSection is a versus world's table of players for one tier.
+func standingsSection(tierID string) string {
+	page := "## " + tierTitle(tierID) + "\n\n"
+	rows := objects(record.Standings(tierID, 0, 50))
+	if len(rows) == 0 {
+		return page + "No games yet.\n"
+	}
+	for _, row := range rows {
+		page += jsonField(row, "rank") + ". " + jsonField(row, "player") +
+			" · " + jsonField(row, "wins") + " won, " + jsonField(row, "draws") + " drawn, " +
+			jsonField(row, "losses") + " lost · " + jsonField(row, "points") + " points\n\n"
+	}
+	return page
 }
 
 func boardMode(tierID string, split bool) string {
@@ -336,27 +319,6 @@ func boardMode(tierID string, split bool) string {
 			" · " + jsonField(row, "banked") + " floors · " + jsonField(row, "score") + " blocks\n\n"
 	}
 	return page
-}
-
-func missLine(runID int64, floor int) string {
-	missCode, missSequence, hintCode, hintSequence, _, _, _, _ := signal.Floor(runID, floor)
-	return "Misses · " + strconv.Itoa(missCode) + " code, " + strconv.Itoa(missSequence) + " sequence\n\n" +
-		"Hints · " + strconv.Itoa(hintCode) + " code, " + strconv.Itoa(hintSequence) + " sequence\n"
-}
-
-func seed(runID int64, floor int) []byte {
-	return puzzle.Seed([]byte(signal.Salt), runID, floor)
-}
-
-func keyBytes(revealed string, split bool) []byte {
-	if revealed == "" && !split {
-		return puzzle.OpenKey()
-	}
-	raw, err := hex.DecodeString(revealed)
-	if err != nil {
-		panic("That floor key doesn't match this run.")
-	}
-	return raw
 }
 
 func splitLine(split bool) string {

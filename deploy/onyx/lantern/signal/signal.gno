@@ -378,6 +378,110 @@ func PuzzleVersion() string { return puzzle.PuzzleVersion() }
 // Tiers is the difficulty table.
 func Tiers() string { return tier.Tiers() }
 
+// Floors is how many floors a run of this tier has. The door, the hub and the record ask the floor room.
+func Floors(tierID string) int { return tier.Floors(tierID) }
+
+// Budget is the block budget of each floor. Zero is no limit.
+func Budget(tierID string) int { return tier.Budget(tierID) }
+
+// Points is the world's own score for a run. This world ranks by blocks alone.
+func Points(runID int64) int64 { return 0 }
+
+// Winner is always empty. This world's two players are partners.
+func Winner(runID int64) (winner, how string) { return "", "" }
+
+// View is the shared floor record plus the switch order, once it exists.
+func View(runID int64, floor int) (missCode, missSequence, hintCode, hintSequence int, codeHeight, sequenceHeight int64, revealed, detail string) {
+	var order string
+	missCode, missSequence, hintCode, hintSequence, codeHeight, sequenceHeight, revealed, order = Floor(runID, floor)
+	detail = `{"order":"` + order + `"}`
+	return
+}
+
+// Tally is the code room's counts and the switch room's counts.
+func Tally(runID int64, floor int) (missCode, missSequence, hintCode, hintSequence int) {
+	missCode, missSequence, hintCode, hintSequence, _, _, _, _ = Floor(runID, floor)
+	return
+}
+
+// Untouched reports a floor whose code has not been missed or solved.
+func Untouched(runID int64, floor int) bool {
+	missCode, _, _, _, codeAt, _, _, _ := Floor(runID, floor)
+	return missCode == 0 && codeAt == 0
+}
+
+// BankOpen reports how many floors are cleared when the next floor has not been touched.
+func BankOpen(runID int64) (cleared int, yes bool) {
+	floor, room := Stage(runID)
+	if room != "code" || floor < 2 || !Untouched(runID, floor) {
+		return 0, false
+	}
+	return floor - 1, true
+}
+
+// Replay is one floor. A split floor that is not solved stays sealed.
+func Replay(runID int64, floor int) string {
+	_, _, tierID, split, _, ready, exists := lobby.GetRun(runID)
+	if !exists {
+		return "Run does not exist.\n"
+	}
+	if floor < 1 || floor > tier.Floors(tierID) {
+		return "That floor is outside this tier.\n"
+	}
+	if !ready {
+		return "This run is not ready.\n"
+	}
+	_, _, _, _, codeAt, _, revealed, order := Floor(runID, floor)
+	misses := missLine(runID, floor)
+	if codeAt == 0 {
+		if _, yes := Kept(runID); yes {
+			return "The floors are clear.\n\n" + misses
+		}
+		if split {
+			return "Sealed until this floor is solved.\n\n" + misses
+		}
+		return GetClue(runID, floor) + "\n\nThis floor is not solved yet.\n\n" + misses
+	}
+	text := puzzle.DescribeCode(puzzle.GenerateCode(seed(runID, floor), keyBytes(revealed), tierID, floor))
+	if order != "" {
+		text += "\n" + order
+	}
+	return text + "\n\n" + misses
+}
+
+// RoomLine is the hub's sentence for the open code or switch room.
+func RoomLine(runID int64) string {
+	floor, room := Stage(runID)
+	id := strconv.FormatInt(runID, 10)
+	if room == "sequence" {
+		actor := "Player A"
+		if run.Seat(floor, run.Sequence) == run.SeatB {
+			actor = "Player B"
+		}
+		return "**Floor " + strconv.Itoa(floor) + " · switches.** " + actor + " sets the order.\n\n" +
+			"[Open Switch Room](" + web(switchPath()) + ":" + id + ")\n"
+	}
+	if room != "code" {
+		return ""
+	}
+	actor := "Player A"
+	if run.Seat(floor, run.Code) == run.SeatB {
+		actor = "Player B"
+	}
+	return "**Floor " + strconv.Itoa(floor) + " · code.** " + actor + " solves the Signal Room.\n\n" +
+		"[Open Signal Room](" + web(packagePath) + ":" + id + ")\n"
+}
+
+func missLine(runID int64, floor int) string {
+	missCode, missSequence, hintCode, hintSequence, _, _, _, _ := Floor(runID, floor)
+	return "Misses · " + strconv.Itoa(missCode) + " code, " + strconv.Itoa(missSequence) + " sequence\n\n" +
+		"Hints · " + strconv.Itoa(hintCode) + " code, " + strconv.Itoa(hintSequence) + " sequence\n"
+}
+
+func web(path string) string {
+	return strings.TrimPrefix(path, "gno.land")
+}
+
 // Render shows one run's open room.
 func Render(path string) string {
 	page := "# Signal Room\n\n"

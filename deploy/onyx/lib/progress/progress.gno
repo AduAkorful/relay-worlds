@@ -16,6 +16,8 @@ const (
 	StageCode       = "code"
 	StageSequence   = "sequence"
 	StageFinale     = "finale"
+	StageOrchard    = "orchard"
+	StageDuel       = "duel"
 	StageGuest      = "guest"
 	StageEnded      = "ended"
 	StageComplete   = "complete"
@@ -32,6 +34,8 @@ type Floor struct {
 	CodeHeight     int64
 	SequenceHeight int64
 	Key            string
+	// Detail is the room's own JSON object. Empty encodes as {}.
+	Detail string
 }
 
 // Snapshot is everything the run page reads for one run.
@@ -157,6 +161,12 @@ func writeFloor(b *strings.Builder, floor Floor) {
 	b.WriteString(strconv.FormatInt(floor.SequenceHeight, 10))
 	b.WriteString(`,"key":`)
 	writeQuote(b, floor.Key)
+	b.WriteString(`,"detail":`)
+	if floor.Detail == "" {
+		b.WriteString("{}")
+	} else {
+		b.WriteString(floor.Detail)
+	}
 	b.WriteByte('}')
 }
 

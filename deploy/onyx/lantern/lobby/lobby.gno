@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"strconv"
 	"strings"
+	"time"
 
 	chainpkg "chain"
 	"chain/runtime"
@@ -22,6 +23,9 @@ const (
 	world       = "lantern" // world:id
 	worldName   = "Lantern" // world:name
 	packagePath = "gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/lantern/lobby/v1"
+	floorRoom   = "signal/v1" // world:floor
+	// openOnly is true for a world whose floors hide nothing, so every run is open.
+	openOnly = false // world:open
 	maxRuns     = 50
 )
 
@@ -35,6 +39,8 @@ type run struct {
 	created    int64
 	accepted   bool
 	acceptedAt int64
+	// acceptedTime is the acceptance's block time in Unix seconds. A duel's first move clock starts there.
+	acceptedTime int64
 	pubA       string
 	pubB       string
 	anchor     string
@@ -70,7 +76,10 @@ func CreateRun(cur realm, invited address, tierID string, split bool, stake int6
 	if !tier.Known(tierID) {
 		panic("Unknown tier.")
 	}
-	if !split && tier.SplitLocked(tierID) {
+	if openOnly && split {
+		panic("This world's runs are open. Nothing is hidden.")
+	}
+	if !openOnly && !split && tier.SplitLocked(tierID) {
 		panic("This tier keeps the clue split.")
 	}
 	if stake < 0 {
@@ -129,6 +138,7 @@ func AcceptRun(cur realm, runID int64, pub string, anchor string) {
 	}
 	entry.accepted = true
 	entry.acceptedAt = runtime.ChainHeight()
+	entry.acceptedTime = time.Now().Unix()
 	save(runID, entry)
 	removeRun(&incoming, player, runID)
 	addRun(&byPlayer, player, runID)
@@ -276,6 +286,15 @@ func Heights(runID int64) (created, acceptedAt int64, exists bool) {
 	return entry.created, entry.acceptedAt, true
 }
 
+// AcceptedTime reports the acceptance's block time in Unix seconds. It is 0 until acceptance.
+func AcceptedTime(runID int64) (unix int64, exists bool) {
+	entry, ok := load(runID)
+	if !ok {
+		return 0, false
+	}
+	return entry.acceptedTime, true
+}
+
 // StakeOf reports the stored stake and whether the purse has marked it funded.
 func StakeOf(runID int64) (stake int64, funded, exists bool) {
 	entry, ok := load(runID)
@@ -308,7 +327,9 @@ func Keys(runID int64) string {
 func Purse() string { return pursePath }
 
 // Tiers is the shared difficulty table. The directory names this Lobby, so the player app reads the table here.
-func Tiers() string { return tier.Tiers() }
+func Tiers() string {
+	return tier.Tiers() // world:tiers
+}
 
 // RunsOf lists accepted runs and outgoing invitations, newest first.
 func RunsOf(player address, offset, limit int) string {
@@ -431,7 +452,7 @@ func requireRoom(cur realm) {
 	}
 	prev := cur.Previous()
 	path := prev.PkgPath()
-	if !prev.IsCode() || prev.IsEphemeral() || path == "" || path != worldPrefix()+"signal/v1" {
+	if !prev.IsCode() || prev.IsEphemeral() || path == "" || path != worldPrefix()+floorRoom {
 		panic("A " + worldName + " room records the floor key.")
 	}
 }
