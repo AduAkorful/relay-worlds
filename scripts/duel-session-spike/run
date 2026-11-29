@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Session-key spike for the Duel. Starts a fresh local gnodev with a generated Duel world,
+# runs check.mjs (moves signed in the page code, not by a wallet), then serves the spike page.
+#
+#   scripts/duel-session-spike/run                 # check, then serve the page
+#   ADENA=g1… scripts/duel-session-spike/run       # also fund that wallet on the local chain
+#   NO_CHECK=1 scripts/duel-session-spike/run      # skip check.mjs
+#   NO_PAGE=1 scripts/duel-session-spike/run       # check only; leaves gnodev running
+#
+# Nothing here touches Onyx. Keys are throwaway gnokey keys in a temp home; the test1 seed is
+# read from the pinned toolchain and never written out.
+set -euo pipefail
+
+here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+repo=$(CDPATH= cd -- "$here/../.." && pwd)
+gno_root=${GNOROOT:-/tmp/rw-gno/root}
+gnokey=${GNOKEY:-/tmp/rw-gno/gnokey}
+gnodev=${GNODEV:-/tmp/rw-gno/gnodev}
+remote=127.0.0.1:26757
+rpc=http://$remote
+work=${WORK:-/tmp/rw-duel-session}
+publisher=g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5
+world=gno.land/r/$publisher/relay_worlds/duel
+page_port=${PAGE_PORT:-8892}
+
+[[ -x "$gnokey" && -x "$gnodev" ]] || { echo "The pinned gno toolchain is not at /tmp/rw-gno." >&2; exit 1; }
+if ss -ltn 2>/dev/null | grep -q ":26757 "; then echo "127.0.0.1:26757 is in use. Stop that node first." >&2; exit 1; fi
+
+rm -rf "$work"; mkdir -p "$work/keys"
+printf '%s\n' "duel|Duel|duel-v1|duel|The trophy wall|The hall falls quiet. Your names go up on the wall beside the last game." > "$work/duel.conf"
+RELAY_WORLDS_CONF="$work/duel.conf" "$repo/scripts/prepare-realms" "$publisher" "$work/world" g1vfhkuatn94c82cnvd9eksetjta047h6l4aup75 >/dev/null
+
+add() { printf 'pw\npw\n' | "$gnokey" add "$1" -home "$work/keys" -insecure-password-stdin -nobackup 2>/dev/null | grep -oE 'g1[0-9a-z]{38}' | head -1; }
+player_a=$(add player-a); player_b=$(add player-b)
+accounts=(-add-account "$player_a=10000000000ugnot" -add-account "$player_b=10000000000ugnot")
+if [[ -n "${ADENA:-}" ]]; then
+  [[ "$ADENA" =~ ^g1[0-9a-z]{38}$ ]] || { echo "ADENA must be a g1 address." >&2; exit 1; }
+  accounts+=(-add-account "$ADENA=10000000000ugnot")
+fi
+
+GNOROOT=$gno_root "$gnodev" local -C "$work/world" -root "$gno_root" -chain-id dev \
+  -node-rpc-listener "$remote" -web-listener 127.0.0.1:8891 -no-watch "${accounts[@]}" >"$work/gnodev.log" 2>&1 &
+node_pid=$!
+for _ in $(seq 1 60); do curl -sf "$rpc/status" >/dev/null && break; kill -0 "$node_pid" 2>/dev/null || { echo "gnodev stopped. See $work/gnodev.log" >&2; exit 1; }; sleep 0.5; done
+echo "gnodev pid $node_pid on $rpc (chain id dev). World: $world"
+
+if [[ -z "${NO_CHECK:-}" ]]; then
+  GNOKEY=$gnokey KEY_HOME=$work/keys RPC=$rpc REMOTE=$remote WORLD=$world PLAYER_A=$player_a PLAYER_B=$player_b \
+    node "$here/check.mjs"
+fi
+
+if [[ -n "${NO_PAGE:-}" ]]; then echo "gnodev keeps running: kill $node_pid"; exit 0; fi
+echo "Spike page: http://127.0.0.1:$page_port/index.html  (Ctrl-C stops the page; gnodev keeps running: kill $node_pid)"
+cd "$here" && exec python3 -m http.server "$page_port" --bind 127.0.0.1
