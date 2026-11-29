@@ -13,6 +13,10 @@ export type TierRow = {
   budget: number;
   splitDefault: boolean;
   splitLocked: boolean;
+  /** A Duel tier's seconds for one move, or 0 for a world without a move clock. */
+  moveSeconds: number;
+  /** The grace after the move time, for signing and the block. 0 without a clock. */
+  graceSeconds: number;
 };
 
 /** The Lobby `Tiers` array. Names and limits come from the chain. */
@@ -38,7 +42,12 @@ export function parseTiers(json: string): TierRow[] {
     const hintLevels = entry.hintLevels === undefined ? 0 : readCount(entry.hintLevels, "hint count", "tier table");
     const attempts = readCount(entry.attempts ?? 0, "attempt limit", "tier table");
     const budget = readCount(entry.budget ?? 0, "block budget", "tier table");
-    return { id, floors, letters, switches, hintLevels, attempts, budget, splitDefault: entry.splitDefault, splitLocked: entry.splitLocked };
+    // A clock is both fields or neither. A move time of 0 would make every move late.
+    if ((entry.moveSeconds === undefined) !== (entry.graceSeconds === undefined)) throw new Error("The tier table has a move clock this app cannot read.");
+    const moveSeconds = entry.moveSeconds === undefined ? 0 : readCount(entry.moveSeconds, "move time", "tier table");
+    const graceSeconds = entry.graceSeconds === undefined ? 0 : readCount(entry.graceSeconds, "grace", "tier table");
+    if (entry.moveSeconds !== undefined && moveSeconds < 1) throw new Error("The tier table has a move clock this app cannot read.");
+    return { id, floors, letters, switches, hintLevels, attempts, budget, splitDefault: entry.splitDefault, splitLocked: entry.splitLocked, moveSeconds, graceSeconds };
   });
 }
 
@@ -61,8 +70,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+/** A clocked tier's terms, such as "60 seconds a move, then 10 seconds of grace." */
+export function clockLine(tier: TierRow): string {
+  return `${tier.moveSeconds} seconds a move, then ${tier.graceSeconds} seconds of grace.`;
+}
+
+/** The tier's name and its clock or floor count, for a picker. */
+export function tierLabel(tier: TierRow): string {
+  const name = tier.id.charAt(0).toUpperCase() + tier.id.slice(1);
+  if (tier.moveSeconds) return `${name} · ${tier.moveSeconds} s a move`;
+  return `${name} · ${tier.floors === 1 ? "1 floor" : `${tier.floors} floors`}`;
+}
+
 /** The rules a pair commits to, in one line, from the chain's tier row. */
 export function tierSummary(tier: TierRow): string {
+  if (tier.moveSeconds) return `${clockLine(tier)} Dawn moves first. No hints.`;
   const floors = `${tier.floors} ${tier.floors === 1 ? "floor" : "floors"}.`;
   const tries = tier.attempts ? `${tier.attempts} tries per room.` : "Unlimited tries.";
   const budget = tier.budget ? `${tier.budget} blocks per floor.` : "No block deadline.";

@@ -3,7 +3,7 @@ import type { AppConfig } from "../config";
 import type { Progress } from "../chain/progress";
 import { isPackagePath } from "../config";
 import { transactionLink } from "../gno";
-import { readTiers, tierSummary, type TierRow } from "../chain/tiers";
+import { clockLine, readTiers, tierSummary, type TierRow } from "../chain/tiers";
 import { floorAnchor, hexOf } from "../keys/anchor";
 import { makeFloorKey, pairSecret } from "../keys/floorKey";
 import { shortAddress } from "../ui/Chrome";
@@ -38,6 +38,11 @@ export function AcceptRun({ config, worldId, lobby, progress, address, nodeDown,
   const generation = useRef(0);
   const invited = address !== "" && address === progress.seats.b;
   const inviteUrl = window.location.origin + window.location.pathname;
+  // The Duel's tiers carry a move clock. Its runs are always open, so there is no clue to split.
+  const clocked = !!tier && tier.moveSeconds > 0;
+  const terms: [string, string][] = clocked && tier
+    ? [["Run", progress.runId], ["Clock", clockLine(tier)], ["You play", "Dusk, black, second"]]
+    : [["Run", progress.runId], ["Clue", progress.split ? "Split" : "Open"]];
 
   async function prepare(dismiss = false) {
     setProblem("");
@@ -66,7 +71,7 @@ export function AcceptRun({ config, worldId, lobby, progress, address, nodeDown,
     onSheet({
       stage: "confirm",
       title,
-      facts: [["Run", progress.runId], ["Clue", progress.split ? "Split" : "Open"]],
+      facts: terms,
       busy: false,
       fallback,
       onSign: () => { void sign(mine, action, title, Object.values(args), fallback); },
@@ -82,7 +87,7 @@ export function AcceptRun({ config, worldId, lobby, progress, address, nodeDown,
     }
     const client = browserAdena();
     if (!client) { onConnect(); return; }
-    onSheet({ stage: "confirm", title, facts: [["Run", progress.runId], ["Clue", progress.split ? "Split" : "Open"]], busy: true, fallback, onSign: () => undefined });
+    onSheet({ stage: "confirm", title, facts: terms, busy: true, fallback, onSign: () => undefined });
     try {
       const result = await sendCall(client, config.chainId, address, lobby, action, args);
       if (result.kind === "sent") {
@@ -102,19 +107,28 @@ export function AcceptRun({ config, worldId, lobby, progress, address, nodeDown,
   return (
     <div className="invite-stage">
       <div className="invite-table">
-        <Seat label="Player A" address={progress.seats.a} yours={address !== "" && address === progress.seats.a} />
+        <Seat label="Player A" army={clocked ? "Dawn" : ""} address={progress.seats.a} yours={address !== "" && address === progress.seats.a} />
         <div className="invite-facts">
           <span className="eyebrow">{tierName(progress.tier)}</span>
-          <b>{progress.split ? "Split" : "Open"}</b>
+          <b>{clocked && tier ? `${tier.moveSeconds} s a move` : progress.split ? "Split" : "Open"}</b>
         </div>
-        <Seat label="Player B" address={progress.seats.b} yours={invited} />
+        <Seat label="Player B" army={clocked ? "Dusk" : ""} address={progress.seats.b} yours={invited} />
       </div>
       <div className="invite-terms">
         {tier && <p>{tierSummary(tier)}</p>}
-        <p>{progress.split
-          ? "Split: each of you sees half of every clue, so keep talking while you play. Keep this browser; it holds your half."
-          : "Open: you both see every clue. Each room still accepts only one of you."}</p>
-        <p>The seats swap rooms every floor. Between floors, either of you can propose a bank, and the other confirms it.</p>
+        {clocked ? (
+          <>
+            <p>Player A leads the Dawn army, white, and moves first. Player B leads the Dusk army, black. A move after the grace is refused, and the waiting player may claim the game on time.</p>
+            <p>After you accept, each of you readies the hall with one wallet approval, so your moves need no popup. The first move's clock starts when the acceptance lands.</p>
+          </>
+        ) : (
+          <>
+            <p>{progress.split
+              ? "Split: each of you sees half of every clue, so keep talking while you play. Keep this browser; it holds your half."
+              : "Open: you both see every clue. Each room still accepts only one of you."}</p>
+            <p>The seats swap rooms every floor. Between floors, either of you can propose a bank, and the other confirms it.</p>
+          </>
+        )}
       </div>
       <div className="waiting-card">
         <div>
@@ -154,11 +168,12 @@ export function AcceptRun({ config, worldId, lobby, progress, address, nodeDown,
   );
 }
 
-function Seat({ label, address, yours }: { label: string; address: string; yours: boolean }) {
+function Seat({ label, army, address, yours }: { label: string; army: string; address: string; yours: boolean }) {
   return (
     <div className={yours ? "invite-seat is-you" : "invite-seat"}>
       <span className="seat-avatar" aria-hidden="true">{label.slice(-1)}</span>
       <b>{label}</b>
+      {army && <small>{army}</small>}
       {address ? <small><abbr className="mono" title={address}>{shortAddress(address)}</abbr></small> : <small>Waiting</small>}
     </div>
   );

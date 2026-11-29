@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AppConfig } from "../config";
 import { isPackagePath } from "../config";
 import { isAccountAddress, transactionLink } from "../gno";
-import { readTiers, type TierRow, tierSummary } from "../chain/tiers";
+import { clockLine, readTiers, type TierRow, tierLabel, tierSummary } from "../chain/tiers";
 import { makeFloorKey } from "../keys/floorKey";
 import { nodePauseHint } from "../chain/health";
 import { SigningSheet, type TxSheet } from "../ui/SigningSheet";
@@ -44,6 +44,8 @@ export function StartRun({ config, worldId, lobby, retired, nodeDown }: {
   }, [config, lobby, retired]);
 
   const tier = tiers.find((row) => row.id === tierId) ?? null;
+  // A clocked world (the Duel) is always open: both players see the whole board.
+  const clocked = !!tier && tier.moveSeconds > 0;
 
   function chooseTier(id: string) {
     const next = tiers.find((row) => row.id === id);
@@ -60,7 +62,8 @@ export function StartRun({ config, worldId, lobby, retired, nodeDown }: {
       return;
     }
     if (account.wallet.kind !== "connected") { account.connect(); return; }
-    if (split && !crypto.subtle?.generateKey) {
+    const splitRun = split && !clocked;
+    if (splitRun && !crypto.subtle?.generateKey) {
       setProblem(tier.splitLocked
         ? "This browser can't keep a floor key, and this tier keeps the clue split."
         : "This browser can't keep a floor key. Leave the clue open to start from the form.");
@@ -69,18 +72,20 @@ export function StartRun({ config, worldId, lobby, retired, nodeDown }: {
     const mine = ++generation.current;
     let pub = "";
     try {
-      if (split) pub = (await makeFloorKey()).publicHex;
+      if (splitRun) pub = (await makeFloorKey()).publicHex;
     } catch (error) {
       setProblem(error instanceof Error ? error.message : "This browser can't keep a floor key.");
       return;
     }
     if (generation.current !== mine) return;
-    const args = { invited, tierID: tier.id, split: split ? "true" : "false", stake: "0", pub };
+    const args = { invited, tierID: tier.id, split: splitRun ? "true" : "false", stake: "0", pub };
     const fallback = transactionLink(config, lobby, "CreateRun", args);
     setLocal({
       stage: "confirm",
       title: "Sign the invitation",
-      facts: [["Invited", invited], ["Tier", label(tier)], ["Clue", split ? "Split" : "Open"], ["Stake", "0"]],
+      facts: clocked
+        ? [["Invited", invited], ["Tier", tierLabel(tier)], ["Clock", clockLine(tier)], ["You play", "Dawn, white, first"], ["Stake", "0"]]
+        : [["Invited", invited], ["Tier", tierLabel(tier)], ["Clue", splitRun ? "Split" : "Open"], ["Stake", "0"]],
       busy: false,
       fallback,
       onSign: () => { void sign(mine, account.wallet.kind === "connected" ? account.wallet.address : "", args, fallback); },
@@ -144,10 +149,10 @@ export function StartRun({ config, worldId, lobby, retired, nodeDown }: {
       <label className="field">
         <span>Tier</span>
         <select aria-label="Tier" value={tierId} onChange={(event) => chooseTier(event.target.value)}>
-          {tiers.map((row) => <option key={row.id} value={row.id}>{label(row)}</option>)}
+          {tiers.map((row) => <option key={row.id} value={row.id}>{tierLabel(row)}</option>)}
         </select>
       </label>
-      <label className="check-line">
+      {!clocked && <label className="check-line">
         <input
           type="checkbox"
           checked={tier ? (tier.splitLocked ? true : split) : split}
@@ -155,11 +160,13 @@ export function StartRun({ config, worldId, lobby, retired, nodeDown }: {
           onChange={(event) => setSplit(event.target.checked)}
         />
         <span>Split the clue</span>
-      </label>
-      {tier && <p className="field-hint">
-        {tierSummary(tier)}{" "}
-        {tier.splitLocked ? "Split is required. " : ""}Both players agree to bank cleared floors.
-      </p>}
+      </label>}
+      {tier && (clocked
+        ? <p className="field-hint">{tierSummary(tier)} You play Dawn. Your partner plays Dusk.</p>
+        : <p className="field-hint">
+          {tierSummary(tier)}{" "}
+          {tier.splitLocked ? "Split is required. " : ""}Both players agree to bank cleared floors.
+        </p>)}
       {problem && <p className="field-error" role="alert">{problem}</p>}
       <button className="flame-button" type="button" disabled={nodeDown || !tier} title={nodeDown ? nodePauseHint : undefined} onClick={() => { void prepare(); }}>
         Sign the invitation
@@ -167,12 +174,6 @@ export function StartRun({ config, worldId, lobby, retired, nodeDown }: {
       {sheet}
     </>
   );
-}
-
-function label(tier: TierRow): string {
-  const name = tier.id.charAt(0).toUpperCase() + tier.id.slice(1);
-  const floors = tier.floors === 1 ? "1 floor" : `${tier.floors} floors`;
-  return `${name} · ${floors}`;
 }
 
 function sheetFor(result: WalletProblem, fallback: string): TxSheet {
