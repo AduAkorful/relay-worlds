@@ -15,6 +15,8 @@ export type AdenaClient = {
   account(): Promise<AdenaResponse>;
   switchNetwork(chainId: string): Promise<AdenaResponse>;
   contract(message: CallMessage): Promise<AdenaResponse>;
+  /** DoContract with another message type, such as the Duel's session key. */
+  rawContract?(message: unknown): Promise<AdenaResponse>;
 };
 
 export type CallMessage = {
@@ -44,7 +46,7 @@ type Injected = {
   AddEstablish?: (name: string) => Promise<AdenaResponse>;
   GetAccount?: () => Promise<AdenaResponse>;
   SwitchNetwork?: (chainId: string) => Promise<AdenaResponse>;
-  DoContract?: (message: CallMessage) => Promise<AdenaResponse>;
+  DoContract?: (message: unknown) => Promise<AdenaResponse>;
 };
 
 export function browserAdena(): AdenaClient | null {
@@ -54,7 +56,7 @@ export function browserAdena(): AdenaClient | null {
   const account = adena.GetAccount.bind(adena);
   const switchNetwork = adena.SwitchNetwork.bind(adena);
   const contract = adena.DoContract.bind(adena);
-  return { establish, account, switchNetwork, contract };
+  return { establish, account, switchNetwork, contract, rawContract: contract };
 }
 
 export function callMessage(caller: string, pkg: string, func: string, args: string[]): CallMessage {

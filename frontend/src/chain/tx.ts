@@ -32,11 +32,15 @@ export function decodeTx(rpc: TxResponse): TxOutcome {
   return { state: "confirmed", height: heightText, ...(Array.isArray(response.Events) ? { events: response.Events } : {}) };
 }
 
-/** The panic text from a deliver log, without the runtime prefix. */
+/**
+ * The panic text from a deliver log, without the runtime prefix. The node puts the stack
+ * trace after the panic line, so only that line is kept.
+ */
 export function realmSentence(log: string): string {
   const marker = "panic: ";
   const at = log.lastIndexOf(marker);
-  const sentence = (at >= 0 ? log.slice(at + marker.length) : log).trim();
+  const rest = at >= 0 ? log.slice(at + marker.length) : log;
+  const sentence = (rest.trim().split("\n", 1)[0] ?? "").trim();
   return sentence || "The transaction failed.";
 }
 

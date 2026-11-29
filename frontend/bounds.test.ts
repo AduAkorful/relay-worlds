@@ -20,11 +20,11 @@ describe("frontend source bounds", () => {
       const text = readFileSync(path, "utf8");
       const rel = path.slice(root.length + 1);
       if (/\bdemo\b/i.test(text)) problems.push(`${rel} contains demo wording`);
-      if (rel.endsWith(".test.ts")) continue;
+      if (/\.test\.tsx?$/.test(rel)) continue;
       if (/g1[a-z0-9]{6,}/.test(text)) problems.push(`${rel} contains an address`);
       const withoutHelpLinks = text.replaceAll("https://adena.app/", "").replaceAll("https://docs.gno.land/users/third-party-wallets/", "");
       if (/https?:\/\//.test(withoutHelpLinks)) problems.push(`${rel} contains a URL`);
-      if (/from ["'](?!\.|@fontsource|gsap|react)/.test(text)) problems.push(`${rel} imports outside this app`);
+      if (/from ["'](?!\.|@fontsource|@noble\/(curves|hashes)\/|gsap|react)/.test(text)) problems.push(`${rel} imports outside this app`);
       if (/from ["'][^"']*(prototype|\/realms)/.test(text)) problems.push(`${rel} imports the prototype or the realms`);
     }
     expect(problems).toEqual([]);

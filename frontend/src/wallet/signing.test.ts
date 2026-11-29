@@ -41,6 +41,9 @@ describe("Adena responses", () => {
     ]) {
       expect(realmSentence(`panic: ${sentence}`)).toBe(sentence);
     }
+    // The pinned node's deliver log: the VM panic, then a stack trace after the panic line.
+    const log = "--= Error =--\nData: errors.FmtError{}\nMsg Traces:\n    0  errors.go:103 - VM panic: The game is over.\nStacktrace:\npanic: The game is over.\nResign at gno.land/r/x/duel/hall/v1/hall.gno:159\n\n\nStack Trace:\n    0  errors.go:88\n";
+    expect(realmSentence(log)).toBe("The game is over.");
   });
 
   it("reads the account address and chain id", () => {
