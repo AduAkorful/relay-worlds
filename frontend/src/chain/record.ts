@@ -22,6 +22,12 @@ export type RunResult = {
   hints: number;
   hintSum: number;
   score: number;
+  floors: number;
+  points: number;
+  /** A versus world's winning seat, or "" for a draw and in every other world. */
+  winner: "a" | "b" | "";
+  /** How a versus game ended, or "" outside a versus world. */
+  how: string;
   ranked: boolean;
   rank: number;
 };
@@ -49,6 +55,11 @@ export function parseResult(json: string): RunResult {
   if (!outcomes.includes(value.outcome as RunOutcome)) throw new Error("The result document has an outcome this app cannot read.");
   const seats = isRecord(value.seats) ? value.seats : null;
   if (!seats) throw new Error("The result document is missing the seats.");
+  const winner = value.winner === undefined ? "" : value.winner;
+  if (winner !== "a" && winner !== "b" && winner !== "") throw new Error("The result document has a winner this app cannot read.");
+  const how = value.how === undefined ? "" : value.how;
+  if (typeof how !== "string" || !/^[a-z]*$/.test(how)) throw new Error("The result document has an ending this app cannot read.");
+  if (winner && !how) throw new Error("The result document names a winner without an ending.");
   return {
     world,
     lobby,
@@ -67,6 +78,10 @@ export function parseResult(json: string): RunResult {
     hints: readCount(value.hints, "hint count", "result document"),
     hintSum: readCount(value.hintSum, "hint sum", "result document"),
     score: readCount(value.score, "score", "result document"),
+    floors: value.floors === undefined ? 0 : readCount(value.floors, "floor count", "result document"),
+    points: value.points === undefined ? 0 : readCount(value.points, "points", "result document"),
+    winner,
+    how,
     ranked: value.ranked,
     rank: readCount(value.rank, "rank", "result document"),
   };
@@ -80,7 +95,25 @@ export function failureSentence(failed: string): string {
   return failed;
 }
 
-export function resultLine(result: RunResult): string {
+/** How a versus game ended, as one sentence. The seats are named, never the wallets. */
+/** `names` lets a world name its seats, as the Duel names Dawn and Dusk. */
+export function versusLine(result: Pick<RunResult, "winner" | "how">, names: { a: string; b: string } = { a: "Player A", b: "Player B" }): string {
+  const who = result.winner === "a" ? names.a : result.winner === "b" ? names.b : "";
+  switch (result.how) {
+    case "mate": return `${who} won by checkmate.`;
+    case "time": return `${who} won on time.`;
+    case "resign": return `${who} won by resignation.`;
+    case "agreed": return "Drawn by agreement.";
+    case "stalemate": return "Drawn by stalemate.";
+    case "material": return "Drawn. Neither side can mate.";
+    case "repetition": return "Drawn. The same position came three times.";
+    case "fifty": return "Drawn. Fifty moves without a capture or a pawn move.";
+    default: return result.how;
+  }
+}
+
+export function resultLine(result: RunResult, names?: { a: string; b: string }): string {
+  if (result.how) return versusLine(result, names);
   const tally = `${count(result.elapsed, "block", "blocks")}. ${count(result.misses, "miss", "misses")}. ${count(result.hints, "hint", "hints")}.`;
   // A failed run is never ranked, so its score is left out.
   if (result.outcome === "failed") return `Ended on floor ${result.reached}. ${failureSentence(result.failed)} ${tally}`;

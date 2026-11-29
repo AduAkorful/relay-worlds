@@ -62,6 +62,7 @@ describe("parseProgress", () => {
     }));
     expect(presentRun(progress, "")).toMatchObject({ current: "code", holder: "b" });
     expect(runTab(progress, "b")).toBe("● Your turn · Floor 2 · Run 008");
+    expect(runTab(progress, "b", false)).toBe("● Your turn · Run 008");
     expect(runTab({ ...progress, bank: { seat: "a", floor: 1 } }, "b")).toBe("Bank? · Run 008");
     // The hub writes the proposing seat letter. The proposer waits for the partner.
     expect(runTab({ ...progress, bank: { seat: "b", floor: 1 } }, "b")).toBe("● Your turn · Floor 2 · Run 008");

@@ -9,6 +9,8 @@ export type FloorRecord = {
   codeHeight: number;
   sequenceHeight: number;
   key: string;
+  /** The floor room's own read as JSON text, or "" when the room has none. The Duel's board arrives here. */
+  detail: string;
 };
 
 export type ProgressKeys = {
@@ -20,7 +22,7 @@ export type ProgressKeys = {
   rekeySealed: string;
 };
 
-export type ProgressStage = "invitation" | "code" | "sequence" | "finale" | "guest" | "ended" | "complete";
+export type ProgressStage = "invitation" | "code" | "sequence" | "orchard" | "duel" | "finale" | "guest" | "ended" | "complete";
 
 export type Progress = {
   format: 3;
@@ -44,9 +46,10 @@ export type Progress = {
   floors: FloorRecord[];
 };
 
-const stages: ProgressStage[] = ["invitation", "code", "sequence", "finale", "guest", "ended", "complete"];
+const stages: ProgressStage[] = ["invitation", "code", "sequence", "orchard", "duel", "finale", "guest", "ended", "complete"];
 
-export type PresentedRoom = "invitation" | "code" | "sequence" | "finale" | "guest" | "complete";
+/** `custom` is a world's own game room, such as the Duel's hall. */
+export type PresentedRoom = "invitation" | "code" | "sequence" | "custom" | "finale" | "guest" | "complete";
 
 export type PresentedRun = {
   current: PresentedRoom;
@@ -78,13 +81,16 @@ export function presentRun(progress: Progress, replay: string): PresentedRun {
   if (progress.stage === "complete") return { current: "complete", holder: null, floorLine, sealed: false };
   if (progress.stage === "guest") return { current: "guest", holder: null, floorLine, sealed: false };
   if (progress.stage === "finale") return { current: "finale", holder: "both", floorLine, sealed: false };
+  // A game room names the seat to move in its own detail. The hub's floor number does not decide it.
+  if (progress.stage === "duel" || progress.stage === "orchard") return { current: "custom", holder: detailSeat(floor?.detail ?? ""), floorLine: "", sealed: false };
   if (progress.stage === "sequence") return { current: "sequence", holder: actingSeat(progress.floor, "sequence"), floorLine, sealed: false };
   if (progress.stage === "code") return { current: "code", holder: actingSeat(progress.floor, "code"), floorLine, sealed };
   return { current: "invitation", holder: "b", floorLine, sealed: false };
 }
 
 /** The tab title while a run is on screen. An empty string leaves the world name in place. */
-export function runTab(progress: Progress, seat: "a" | "b" | ""): string {
+/** `counted` is false for a world with one floor, such as the Duel, so the tab names no floor. */
+export function runTab(progress: Progress, seat: "a" | "b" | "", counted = true): string {
   const label = progress.runId.padStart(3, "0");
   const mine = seat === "a" ? progress.seats.a : seat === "b" ? progress.seats.b : "";
   const holder = presentRun(progress, "").holder;
@@ -92,8 +98,9 @@ export function runTab(progress: Progress, seat: "a" | "b" | ""): string {
   if (progress.stage === "ended") return `Run ${label} ended`;
   if (progress.stage === "complete" || progress.stage === "guest") return `Run ${label} complete · Relay Worlds`;
   if (progress.bank.seat && mine && progress.bank.seat !== seat) return `Bank? · Run ${label}`;
+  if (progress.stage === "duel") return yourTurn ? `● Your move · Run ${label}` : "";
   const noun = "Floor";
-  if (yourTurn && progress.floor > 0) return `● Your turn · ${noun} ${progress.floor} · Run ${label}`;
+  if (yourTurn && counted && progress.floor > 0) return `● Your turn · ${noun} ${progress.floor} · Run ${label}`;
   if (yourTurn) return `● Your turn · Run ${label}`;
   return "";
 }
@@ -198,6 +205,7 @@ function parseFloor(value: unknown): FloorRecord {
     codeHeight: readCount(value.codeHeight, "height", "progress document"),
     sequenceHeight: readCount(value.sequenceHeight, "height", "progress document"),
     key: text(value.key),
+    detail: detailText(value.detail),
   };
 }
 
@@ -207,4 +215,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function text(value: unknown): string {
   return typeof value === "string" ? value : "";
+}
+
+/** A floor's `detail` is a JSON object written by the floor room. `{}` means the room has none. */
+function detailText(value: unknown): string {
+  if (value === undefined) return "";
+  if (!isRecord(value) || Array.isArray(value)) throw new Error("The progress document has a floor detail this app cannot read.");
+  return Object.keys(value).length === 0 ? "" : JSON.stringify(value);
+}
+
+/** The seat a game room says moves next, or null when it names none. */
+function detailSeat(detail: string): "a" | "b" | null {
+  if (!detail) return null;
+  const value = JSON.parse(detail) as unknown;
+  if (!isRecord(value)) return null;
+  return value.seat === "a" || value.seat === "b" ? value.seat : null;
 }
