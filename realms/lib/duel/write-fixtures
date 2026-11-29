@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Writes fixtures.txt from the Gno rules and prints its SHA-256 for fixtureDigest in duel_test.gno.
+# The player app's port (frontend/src/duel/) is tested against this file.
+#   GNO=/path/to/gno GNOROOT=/path/to/gno-v1.8.0-rc.1 realms/lib/duel/write-fixtures
+set -euo pipefail
+: "${GNO:=gno}"
+: "${GNOROOT:?Set GNOROOT to the gno v1.8.0-rc.1 source checkout that matches GNO}"
+export GNOROOT
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+cd "$here"
+# The digest test fails until fixtureDigest is updated, so its exit status is ignored here.
+"$GNO" test -v -run TestFixtures_matchTheDigest . 2>&1 | grep '^fen|' > fixtures.txt.new || true
+[[ -s fixtures.txt.new ]] || { rm -f fixtures.txt.new; echo "The Gno test wrote no fixture lines." >&2; exit 1; }
+mv fixtures.txt.new fixtures.txt
+echo "wrote $(wc -l < fixtures.txt) positions to realms/lib/duel/fixtures.txt"
+echo "fixtureDigest = $(sha256sum fixtures.txt | cut -d' ' -f1)"

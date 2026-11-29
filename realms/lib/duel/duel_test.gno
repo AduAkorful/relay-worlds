@@ -1,6 +1,10 @@
 package duel
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -177,4 +181,59 @@ func TestFEN_andClock(t *testing.T) {
 		uassert.Equal(t, "Unknown tier.", recover())
 	}()
 	Clock("blitz")
+}
+
+// fixturePositions are the positions the player app's TypeScript port is checked against.
+// Change one, run realms/lib/duel/write-fixtures, and update fixtureDigest.
+var fixturePositions = []string{
+	"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -",
+	"r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -",
+	"8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -",
+	"r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq -",
+	"rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ -",
+	"r3k2r/8/8/8/8/8/8/R3K2R b KQkq -",
+	"rnbqkbnr/1pp1pppp/p7/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6",
+	"rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq -",
+	"7k/5Q2/6K1/8/8/8/8/8 b - -",
+	"4k3/8/8/8/8/8/5r2/4K2R w K -",
+	"4k3/8/8/8/8/8/8/1N2KN2 w - -",
+	"R6R/8/8/8/8/8/k7/4K2R w - -",
+	"Q1Q5/8/Q7/8/8/8/8/4K2k w - -",
+	"8/4P3/8/8/8/8/k7/4K3 w - -",
+	"8/8/8/3bk3/8/8/8/4KB2 w - -",
+	"4k3/8/8/8/8/8/1p6/R3K3 b Q -",
+}
+
+// fixtureDigest is the SHA-256 of fixtureText. The app's tests check fixtures.txt against it.
+const fixtureDigest = "132768217c0a256be51f84ea741292df975f866b4c21d07e30239eb5e2578be0"
+
+// fixtureText lists, for each position: its FEN, check, too little material, perft to depth 2,
+// and every legal move as "uci san", sorted by uci.
+func fixtureText(t *testing.T) string {
+	var lines []string
+	for _, fen := range fixturePositions {
+		p := fromFEN(t, fen)
+		legal := Legal(p)
+		var moves []string
+		for _, m := range legal {
+			next := Apply(p, m)
+			uci := Name(m.From) + Name(m.To)
+			if m.Promo != 0 {
+				uci += string(m.Promo)
+			}
+			moves = append(moves, uci+" "+SAN(p, m, legal, next, Legal(next)))
+		}
+		sort.Strings(moves)
+		lines = append(lines, "fen|"+FEN(p)+"|check="+strconv.FormatBool(InCheck(p))+
+			"|insufficient="+strconv.FormatBool(Insufficient(p))+"|perft2="+strconv.Itoa(perft(p, 2))+
+			"|moves="+strings.Join(moves, ","))
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
+
+func TestFixtures_matchTheDigest(t *testing.T) {
+	text := fixtureText(t)
+	t.Log("\n" + text)
+	sum := sha256.Sum256([]byte(text))
+	uassert.Equal(t, fixtureDigest, hex.EncodeToString(sum[:]))
 }
