@@ -129,7 +129,8 @@ export function playTransition(root: HTMLElement, world: World, from: number, to
   } else if (toType === "finale") {
     tl.from(q(".ladder-pip.is-banked, .ladder-pip.is-cleared"), { opacity: 0, duration: D.quick, ease: E("settle"), stagger: S.row }, 0);
     tl.from(q(".vault-stage"), { opacity: 0, duration: D.move, ease: E("settle") }, D.handoff);
-  } else {
+  } else if (!move?.floorChange) {
+    // One fade per tween target: a second `from` on .room would take the first's 0 as its end.
     tl.from(q(".room"), { opacity: 0, duration: D.move, ease: E("settle") }, 0.3);
   }
   return tl;
