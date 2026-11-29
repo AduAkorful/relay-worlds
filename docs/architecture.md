@@ -1,8 +1,8 @@
 # Relay Worlds architecture
 
-Relay Worlds is a two-player escape room built from independently deployed Gno realms. A run is a descent of floors. Each floor is a code and then a switch order. The door records one result, and a guest room reads that result from a stable record.
+Relay Worlds is a two-player escape room built from independently deployed Gno realms. A run is a descent of floors. Lantern's floor is a code and then a switch order. Orchard is one open floor: a hillside both players plant over eight seasons. The Duel is one game of chess, the two seats against each other, with a move clock. The door records one result, and a guest room reads that result from a stable record.
 
-The packages that will be deployed are the Lantern world under `realms/lantern/`, the shared libraries under `realms/lib/`, and the directory under `realms/directory/`. `scripts/prepare-realms` writes them into `deploy/onyx/`. Nothing in that bundle is uploaded. The earlier packages under `realms/lobby`, `realms/signal_room`, `realms/switch_room`, `realms/vault`, `realms/bonus_room`, and `realms/run_hub` stay in the tree. `scripts/verify-realms` still drives those earlier rooms. The React player app reads the Lantern deployment.
+The packages that will be deployed are the worlds in `realms/worlds.conf`, the shared libraries under `realms/lib/`, and the directory under `realms/directory/`. `scripts/prepare-realms` writes them into `deploy/onyx/`. Nothing in that bundle is uploaded. The earlier packages under `realms/lobby`, `realms/signal_room`, `realms/switch_room`, `realms/vault`, `realms/bonus_room`, and `realms/run_hub` stay in the tree. `scripts/verify-realms` still drives those earlier rooms. The React player app reads the Lantern deployment. It does not play Orchard or the Duel.
 
 ## Player flow
 
@@ -14,13 +14,19 @@ The packages that will be deployed are the Lantern world under `realms/lantern/`
 
 A fresh run has its own floors and its own clues. The two wallets are partners. Both finish, both bank, or both fail.
 
+Orchard uses the same shared rooms. Its floor room is the hillside. Every run is open, because nothing is hidden: the Lobby and the record are marked `// world:open`. A run is one floor. Each season both players `Plant` one packet from their own pouch on an empty mound, then the season's weather strikes. Frost halves cherries without a pine beside them, a flood washes away hives by running water, and a drought dries a stretch of the stream. `Hillside(runID)` is the whole run as JSON: the mounds and their footpaths, the stream, both pouches, the almanac, and each season's report. The door sends the harvest to the record as points.
+
+The Duel uses the same shared rooms. Its floor room is the hall, and its Lobby and record are marked `// world:open` and `// world:versus`. Player A plays white. `Move(runID, from, to, promo)` plays one legal move, and the hall works out check, mate, stalemate, too little material, the same position three times, and fifty moves without a capture or pawn move. Each move must land within the tier's move time plus a grace, measured in block time from the last move, or from the acceptance for the first: Gentle 60 + 20 seconds, Standard 60 + 10, Hard 30 + 10. After that the move is refused and the waiting seat may `ClaimTime`. Either seat may `Resign`, `OfferDraw` or `AcceptDraw`. A duel never fails, so `Ended` is never true and there is no bank or block budget. `Board(runID)` is the whole game as JSON: the position, each move with the piece it took, the clock, any draw offer, and the result.
+
+Every floor room exports `Floors`, `Budget`, `Points` and `Winner`. The door, the hub and the record use them instead of the shared tier table, so a kind can have its own floor count and budget. The record stores each run's floor count and points, and ranks by floors, then points, then score blocks.
+
 ## Realms
 
-Shared libraries live at `gno.land/p/<publisher>/relay_worlds/{run,puzzle,tier,progress,board}/v1`. Realm packages live at `gno.land/r/<publisher>/relay_worlds/...`.
+Shared libraries live at `gno.land/p/<publisher>/relay_worlds/{run,puzzle,tier,progress,board,orchard,duel}/v1`. Realm packages live at `gno.land/r/<publisher>/relay_worlds/...`.
 
 | Package | Owns | Reads |
 | --- | --- | --- |
-| `run`, `puzzle`, `tier`, `progress`, `board` | Floor roles, the puzzle generator, the tier table, the progress document, pair ranking | |
+| `run`, `puzzle`, `tier`, `progress`, `board`, `orchard`, `duel` | Floor roles, the puzzle generator, the tier table, the progress document, pair ranking, the Orchard hillside and rules, the Duel's chess rules and clock | |
 | Directory | Worlds, guest rooms, and campaign listings | |
 | Lantern Lobby | Who is playing, the tier, the split, heights, keys, the chain head, versioned recovery requests, the stake hook | The libraries |
 | Lantern record | One result per run, and a board per tier | The libraries |
@@ -28,6 +34,8 @@ Shared libraries live at `gno.land/p/<publisher>/relay_worlds/{run,puzzle,tier,p
 | Lantern Switch Room | The switch order for the open floor | Signal Room, Lobby, libraries |
 | Lantern door | The bank, the seal, and the one result | Lobby, Signal Room, record |
 | Lantern Run Hub | Nothing of its own | Lobby, record, Signal Room, door |
+| Orchard hillside | The mounds, the garden, both pouches, the almanac, and the harvest | Orchard Lobby, the hillside library |
+| Duel hall | The game, the move clock, draw offers, and the result | Duel Lobby, the chess library |
 | Bonus Room | Its own unlocks, under a separate publisher | Directory, record |
 
 The directory lists worlds and guest rooms. A guest room registers itself. The record does not list guest rooms, and only an allowlisted door path can write a result. The operator is the publisher address in the package path.
@@ -51,11 +59,13 @@ Each tier and clue mode has its own casual board. A wallet pair’s personal bes
 
 Each allowed Vault is bound to one Lobby when the operator calls `AllowVault(vault, lobby)`, and a result is stored under that Lobby and its run ID. A replacement Lobby restarts run numbering without colliding with the earlier one, and a Vault cannot write another Lobby's runs. Run reads name the Lobby: `Result(lobby, runID)`, `RankOf`, `HasWon`, `IsMember`, and `WonAt`. `LeaderboardMode(tier, split, offset, limit)` and `PairBest(a, b, tier, split)` span every Lobby, and each row carries its `lobby`. `HasWon` is a finish or a bank. `IsMember` is false until a result exists.
 
+A versus world's record is different. A result is always `finished` and names `winner` (`a`, `b`, or empty for a draw) and `how` (`mate`, `time`, `resign`, `agreed`, `stalemate`, `material`, `repetition`, `fifty`). There is no pair board. `Standings(tier, offset, limit)` is a table of players: a win is 2 points, a draw 1, then fewer losses. `StandingOf(player, tier)` is one row. `HasWon` is true once the game is recorded, so both seats may enter a guest room.
+
 This is the answer to audit A5. The earlier rooms stored no heights and reverted a wrong answer, so they had no duration and no attempt count. The Lantern Lobby stores the create and accept heights, the rooms store misses and hints, and the record stores the score.
 
 ## Progress
 
-`Progress(runID)` is one JSON object. Its `format` field is `3`. The chain head stays on the Lobby's `Keys`. The snapshot carries the tier, the split, the floor, the stage, the seats, the tries left, the open room's hint level, the budget, the bank proposal, the banked count, the failure reason, each floor's revealed key, the rank, the seats’ public keys and the original anchor. `Recovery(runID)` exposes each seat’s versioned request separately. The player app verifies the delivered secret against the anchor before saving it. Guest discovery reads indexed directory pages independently of progress.
+`Progress(runID)` is one JSON object. Its `format` field is `3`. Each floor may also carry a `detail` object. Lantern's detail is the switch order. The chain head stays on the Lobby's `Keys`. The snapshot carries the tier, the split, the floor, the stage, the seats, the tries left, the open room's hint level, the budget, the bank proposal, the banked count, the failure reason, each floor's revealed key, the rank, the seats’ public keys and the original anchor. An Orchard run's open stage is `orchard`. Orchard's detail is the `Hillside` read. A Duel run's open stage is `duel`, and its detail is the `Board` read. `Recovery(runID)` exposes each seat’s versioned request separately. The player app verifies the delivered secret against the anchor before saving it. Guest discovery reads indexed directory pages independently of progress. The player app accepts format 3 and ignores `detail`.
 
 `Render` serves the run, `<run>/floor/<n>`, and `board/<tier>`. A split floor that is not solved stays sealed. An open floor that is not solved shows the clue. After a bank, an unsolved floor says the floors are clear.
 
@@ -76,10 +86,12 @@ The reference room is `realms/lantern/bonus`. It deploys under its own publisher
 
 | Path | Contents |
 | --- | --- |
-| `realms/lib/` | `run`, `puzzle`, `tier`, `progress`, `board` |
+| `realms/lib/` | `run`, `puzzle`, `tier`, `progress`, `board`, `orchard`, `duel` |
 | `realms/directory/` | Worlds, guest rooms, and campaign listings |
-| `realms/lantern/` | The world template, and Lantern itself: Lobby, record, Signal Room, Switch Room, door, Run Hub, Bonus Room |
-| `realms/worlds.conf` | The worlds the bundle builds from the template |
+| `realms/lantern/` | The shared rooms, and Lantern itself: Lobby, record, Signal Room, Switch Room, door, Run Hub, Bonus Room |
+| `realms/kinds/orchard/` | Orchard's hillside. `prepare-realms` copies it for a world whose kind is `orchard` |
+| `realms/kinds/duel/` | The Duel's hall. `prepare-realms` copies it for a world whose kind is `duel` |
+| `realms/worlds.conf` | The worlds the bundle builds, and each world's kind |
 | `realms/lobby` and the other earlier packages | The rooms `scripts/verify-realms` still drives |
 | `scripts/prepare-realms` | The release bundle, one set of rooms per world. It rewrites the local test publishers |
 | `scripts/test-realms` | In-place tests, lint, a generated second world, and the bundle drift check |
