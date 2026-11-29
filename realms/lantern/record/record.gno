@@ -4,7 +4,8 @@
 // stored under that Lobby and its run ID, so a replacement Lobby that restarts run
 // numbering never collides with an earlier one. Every run read names the Lobby.
 // Each tier and clue mode has a board of each pair's best result: more floors banked,
-// then fewer score blocks.
+// then fewer score blocks. In a versus world, such as the Duel, the two seats play each
+// other: a result names the winner, and each tier has a table of players instead.
 package record
 
 import (
@@ -22,6 +23,13 @@ const (
 	worldName   = "Lantern" // world:name
 	packagePath = "gno.land/r/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/relay_worlds/lantern/record/v1"
 	maxRows     = 50
+	// openOnly is true for a world whose floors hide nothing, so every run is open.
+	openOnly = false // world:open
+	// maxPoints bounds a world's points, such as Orchard's harvest, so the board key stays fixed-width.
+	maxPoints = 1_000_000_000
+	// versus is true for a world whose seats play each other. Its results name a winner
+	// and feed a table of players, not a board of pairs.
+	versus = false // world:versus
 )
 
 // ResultDraft is the result a Vault submits. The record computes the score.
@@ -39,6 +47,14 @@ type ResultDraft struct {
 	Misses     int
 	Hints      int
 	HintSum    int
+	// Floors is this run's floor count, from the world's floor room.
+	Floors int
+	// Points is a world's own score, such as Orchard's harvest. More is better. A world without points sends 0.
+	Points int64
+	// Winner is "a", "b", or "" for a draw. How is the ending, such as "mate".
+	// Both are set only in a versus world.
+	Winner string
+	How    string
 }
 
 type stored struct {
@@ -59,6 +75,18 @@ type stored struct {
 	hintSum    int
 	elapsed    int64
 	score      int64
+	floors     int
+	points     int64
+	winner     string
+	how        string
+}
+
+// standing is one player's games in one tier of a versus world.
+type standing struct {
+	player address
+	wins   int
+	draws  int
+	losses int
 }
 
 var (
@@ -67,6 +95,8 @@ var (
 	boards  avl.Tree // tier and clue mode -> result keys ordered by score
 	vaults  avl.Tree // vault package path -> the lobby path it writes for
 	lobbies avl.Tree // lobby path -> true, every Lobby a Vault was ever bound to
+	players avl.Tree // tier and player -> standing, in a versus world
+	tables  avl.Tree // tier -> rank keys ordered by score, in a versus world
 )
 
 // AllowVault lets one Vault package write results for one Lobby's runs.
@@ -98,12 +128,14 @@ func DropVault(cur realm, path string) {
 }
 
 // MakeDraft builds a result in this realm. Another realm cannot allocate the struct itself.
-func MakeDraft(playerA, playerB address, tierID string, split bool, banked, reached int, outcome, failed string, acceptedAt, endedAt int64, misses, hints, hintSum int) ResultDraft {
+func MakeDraft(playerA, playerB address, tierID string, split bool, banked, reached int, outcome, failed string, acceptedAt, endedAt int64, misses, hints, hintSum, floors int, points int64, winner, how string) ResultDraft {
 	return ResultDraft{
 		PlayerA: playerA, PlayerB: playerB, Tier: tierID, Split: split,
 		Banked: banked, Reached: reached, Outcome: outcome, Failed: failed,
 		AcceptedAt: acceptedAt, EndedAt: endedAt,
 		Misses: misses, Hints: hints, HintSum: hintSum,
+		Floors: floors, Points: points,
+		Winner: winner, How: how,
 	}
 }
 
@@ -121,13 +153,16 @@ func WriteResult(cur realm, runID int64, draft ResultDraft) {
 	entry := checked(draft)
 	entry.lobby = lobby
 	entry.runID = runID
-	if won(entry) {
+	if versus {
+		updateStandings(entry)
+	} else if won(entry) {
 		updateBest(id, entry)
 	}
 	results.Set(id, entry)
 }
 
 // HasWon reports whether the Lobby's run finished or banked at least one floor.
+// In a versus world every recorded game is finished, so it reports that the game was played out.
 func HasWon(lobby string, runID int64) bool {
 	entry, ok := load(lobby, runID)
 	return ok && won(entry)
@@ -184,6 +219,40 @@ func LeaderboardMode(tierID string, split bool, offset, limit int) string {
 	return "[" + strings.Join(items, ",") + "]"
 }
 
+// Standings returns a page of a versus world's table for one tier: more points first
+// (a win is 2, a draw 1), then fewer losses. Other worlds return an empty page.
+func Standings(tierID string, offset, limit int) string {
+	if !tier.Known(tierID) {
+		panic("Unknown tier.")
+	}
+	if offset < 0 || limit < 1 || limit > maxRows {
+		panic("Use a non-negative offset and a limit between 1 and 50.")
+	}
+	tree, _ := tables.Get(tierID).(*avl.Tree)
+	if tree == nil || offset >= tree.Size() {
+		return "[]"
+	}
+	var items []string
+	tree.IterateByOffset(offset, limit, func(_ string, value any) bool {
+		row, _ := players.Get(playerKey(tierID, value.(address))).(standing)
+		items = append(items, standingJSON(row, offset+len(items)+1))
+		return false
+	})
+	return "[" + strings.Join(items, ",") + "]"
+}
+
+// StandingOf returns one player's row in a versus world's tier, or {} before their first game.
+func StandingOf(player address, tierID string) string {
+	if !tier.Known(tierID) {
+		panic("Unknown tier.")
+	}
+	row, ok := players.Get(playerKey(tierID, player)).(standing)
+	if !ok {
+		return "{}"
+	}
+	return standingJSON(row, 0)
+}
+
 // PairBest returns the pair's best result for a tier and clue mode.
 func PairBest(a, b address, tierID string, split bool) string {
 	if !tier.Known(tierID) {
@@ -236,7 +305,11 @@ func Render(path string) string {
 		}
 		page += "## Boards\n\n"
 		for _, id := range []string{tier.Gentle, tier.Standard, tier.Hard} {
-			page += "- " + id + " · " + strconv.Itoa(boardSize(id, true)+boardSize(id, false)) + "\n"
+			size := boardSize(id, true) + boardSize(id, false)
+			if tree, _ := tables.Get(id).(*avl.Tree); tree != nil {
+				size = tree.Size()
+			}
+			page += "- " + id + " · " + strconv.Itoa(size) + "\n"
 		}
 		return page
 	}
@@ -256,6 +329,9 @@ func Render(path string) string {
 		page += "Outcome · " + entry.outcome + "\n\n"
 		page += "Floors · " + strconv.Itoa(entry.banked) + " banked, " + strconv.Itoa(entry.reached) + " reached\n\n"
 		page += "Score · " + strconv.FormatInt(entry.score, 10) + "\n\n"
+		if versus {
+			page += "Winner · " + winnerText(entry.winner) + " · " + entry.how + "\n\n"
+		}
 		return false
 	})
 	if !found {
@@ -271,10 +347,19 @@ func checked(d ResultDraft) stored {
 	if !tier.Known(d.Tier) {
 		panic("Unknown tier.")
 	}
-	if !d.Split && tier.SplitLocked(d.Tier) {
+	if openOnly && d.Split {
+		panic("This world's runs are open.")
+	}
+	if !openOnly && !d.Split && tier.SplitLocked(d.Tier) {
 		panic("This tier keeps the clue split.")
 	}
-	floors := tier.Floors(d.Tier)
+	floors := d.Floors
+	if floors < 1 || floors > 64 {
+		panic("A run has between 1 and 64 floors.")
+	}
+	if d.Points < 0 || d.Points >= maxPoints {
+		panic("Points must be between 0 and a billion.")
+	}
 	switch d.Outcome {
 	case "finished":
 		if d.Failed != "" || d.Banked != floors || d.Reached != floors {
@@ -297,6 +382,16 @@ func checked(d ResultDraft) stored {
 	if d.Misses < 0 || d.Hints < 0 || d.HintSum < 0 {
 		panic("Misses and hints must not be negative.")
 	}
+	if versus {
+		if d.Outcome != "finished" {
+			panic("A game is recorded once it is over.")
+		}
+		if !knownHow(d.How) || (d.Winner == "") != drawHow(d.How) || (d.Winner != "" && d.Winner != "a" && d.Winner != "b") {
+			panic("Name the winner and how the game ended.")
+		}
+	} else if d.Winner != "" || d.How != "" {
+		panic("Only a versus world names a winner.")
+	}
 	elapsed := board.Elapsed(d.AcceptedAt, d.EndedAt, true)
 	score := board.Blocks(elapsed, d.Misses, tier.MissPenalty(d.Tier), d.HintSum)
 	return stored{
@@ -305,7 +400,75 @@ func checked(d ResultDraft) stored {
 		acceptedAt: d.AcceptedAt, endedAt: d.EndedAt,
 		misses: d.Misses, hints: d.Hints, hintSum: d.HintSum,
 		elapsed: elapsed, score: score,
+		floors: floors, points: d.Points,
+		winner: d.Winner, how: d.How,
 	}
+}
+
+func knownHow(how string) bool {
+	switch how {
+	case "mate", "time", "resign":
+		return true
+	default:
+		return drawHow(how)
+	}
+}
+
+func drawHow(how string) bool {
+	switch how {
+	case "agreed", "stalemate", "material", "repetition", "fifty":
+		return true
+	default:
+		return false
+	}
+}
+
+// updateStandings adds one game to both players' rows and moves them in the tier's table.
+func updateStandings(entry stored) {
+	tree, _ := tables.Get(entry.tier).(*avl.Tree)
+	if tree == nil {
+		tree = avl.NewTree()
+		tables.Set(entry.tier, tree)
+	}
+	for _, seat := range []string{"a", "b"} {
+		player := entry.playerA
+		if seat == "b" {
+			player = entry.playerB
+		}
+		key := playerKey(entry.tier, player)
+		row, ok := players.Get(key).(standing)
+		if ok {
+			tree.Remove(tableKey(row))
+		} else {
+			row = standing{player: player}
+		}
+		switch entry.winner {
+		case "":
+			row.draws++
+		case seat:
+			row.wins++
+		default:
+			row.losses++
+		}
+		players.Set(key, row)
+		tree.Set(tableKey(row), player)
+	}
+}
+
+func playerKey(tierID string, player address) string { return tierID + "|" + player.String() }
+
+// tableKey orders more points first, then fewer losses, then the address.
+func tableKey(row standing) string {
+	return fixed(int64(maxPoints-(2*row.wins+row.draws))) + fixed(int64(row.losses)) + row.player.String()
+}
+
+func standingJSON(row standing, rank int) string {
+	return `{"rank":` + strconv.Itoa(rank) +
+		`,"player":"` + row.player.String() +
+		`","wins":` + strconv.Itoa(row.wins) +
+		`,"draws":` + strconv.Itoa(row.draws) +
+		`,"losses":` + strconv.Itoa(row.losses) +
+		`,"points":` + strconv.Itoa(2*row.wins+row.draws) + `}`
 }
 
 func knownFailure(reason string) bool {
@@ -314,6 +477,17 @@ func knownFailure(reason string) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+func winnerText(seat string) string {
+	switch seat {
+	case "a":
+		return "Player A"
+	case "b":
+		return "Player B"
+	default:
+		return "a draw"
 	}
 }
 
@@ -354,7 +528,8 @@ func boardSize(tierID string, split bool) int {
 }
 
 func scoreKey(id string, entry stored) string {
-	return fixed(int64(tier.Floors(entry.tier)-entry.banked)) + fixed(entry.score) + fixed(entry.endedAt) + id
+	// More floors first, then more points, then fewer score blocks, then the earlier finish.
+	return fixed(int64(entry.floors-entry.banked)) + fixed(maxPoints-entry.points) + fixed(entry.score) + fixed(entry.endedAt) + id
 }
 
 func fixed(n int64) string {
@@ -401,7 +576,11 @@ func resultJSON(entry stored) string {
 		`,"hints":` + strconv.Itoa(entry.hints) +
 		`,"hintSum":` + strconv.Itoa(entry.hintSum) +
 		`,"score":` + strconv.FormatInt(entry.score, 10) +
-		`,"ranked":` + jsonBool(rank > 0) +
+		`,"floors":` + strconv.Itoa(entry.floors) +
+		`,"points":` + strconv.FormatInt(entry.points, 10) +
+		`,"winner":"` + entry.winner +
+		`","how":"` + entry.how +
+		`","ranked":` + jsonBool(rank > 0) +
 		`,"rank":` + strconv.Itoa(rank) + `}`
 }
 
@@ -413,6 +592,7 @@ func rowJSON(entry stored, rank int) string {
 		`","seats":{"a":"` + entry.playerA.String() + `","b":"` + entry.playerB.String() + `"}` +
 		`,"banked":` + strconv.Itoa(entry.banked) +
 		`,"score":` + strconv.FormatInt(entry.score, 10) +
+		`,"points":` + strconv.FormatInt(entry.points, 10) +
 		`,"elapsed":` + strconv.FormatInt(entry.elapsed, 10) + `}`
 }
 

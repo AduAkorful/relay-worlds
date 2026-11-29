@@ -45,7 +45,7 @@ func takeID() int64 {
 
 func write(cur realm, id int64, a, b address, outcome string, banked, reached int, failed string) {
 	testing.SetRealm(testing.NewCodeRealm(vaultPath))
-	record.WriteResult(cross(cur), id, record.MakeDraft(a, b, "gentle", false, banked, reached, outcome, failed, 10, 20, 0, 0, 0))
+	record.WriteResult(cross(cur), id, record.MakeDraft(a, b, "gentle", false, banked, reached, outcome, failed, 10, 20, 0, 0, 0, 3, 0, "", ""))
 }
 
 func enter(cur realm, from address, id int64) {

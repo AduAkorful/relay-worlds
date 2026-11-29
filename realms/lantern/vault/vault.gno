@@ -18,7 +18,7 @@ import (
 	"gno.land/p/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/relay_worlds/tier/v1"
 	"gno.land/r/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/relay_worlds/lantern/lobby/v1"
 	"gno.land/r/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/relay_worlds/lantern/record/v1"
-	"gno.land/r/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/relay_worlds/lantern/signal/v1"
+	floorRoom "gno.land/r/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/relay_worlds/lantern/signal/v1" // world:floor
 )
 
 const (
@@ -60,20 +60,20 @@ func Bank(cur realm, runID int64) (outcome, reason string) {
 	if caller != playerA && caller != playerB {
 		panic("Only a member of this run can bank.")
 	}
-	if _, _, yes := signal.Ended(runID); yes {
+	if _, _, yes := floorRoom.Ended(runID); yes {
 		return recordEnd(cur, runID)
 	}
 	if _, yes := loadKept(runID); yes {
 		panic("The floors are clear.")
 	}
-	if _, room := signal.Stage(runID); room == "finale" {
+	if _, room := floorRoom.Stage(runID); room == "finale" {
 		panic("The floors are clear.")
 	}
 	cleared, open := between(runID)
 	if !open {
 		panic("Banking is only possible between floors.")
 	}
-	if signal.SettleBankDeadline(cross(cur), runID) {
+	if floorRoom.SettleBankDeadline(cross(cur), runID) {
 		return recordEnd(cur, runID)
 	}
 	offer, live := liveProposal(runID, cleared)
@@ -84,7 +84,7 @@ func Bank(cur realm, runID int64) (outcome, reason string) {
 		proposals.Set(key(runID), proposal{by: caller, atFloor: cleared})
 		return "proposed", ""
 	}
-	signal.Seal(cross(cur), runID, offer.atFloor)
+	floorRoom.Seal(cross(cur), runID, offer.atFloor)
 	if proposals.Has(key(runID)) {
 		proposals.Remove(key(runID))
 	}
@@ -104,7 +104,7 @@ func OpenVault(cur realm, runID int64) (outcome, reason string) {
 	if caller != playerA && caller != playerB {
 		panic("Only a member of this run can open the Vault.")
 	}
-	if _, _, yes := signal.Ended(runID); yes {
+	if _, _, yes := floorRoom.Ended(runID); yes {
 		return recordEnd(cur, runID)
 	}
 	if end, yes := loadClosed(runID); yes {
@@ -117,8 +117,8 @@ func OpenVault(cur realm, runID int64) (outcome, reason string) {
 		save(cur, runID, draft(runID, held.floors, held.floors, "banked", "", held.at))
 		return "opened", ""
 	}
-	floors := tier.Floors(tierID)
-	if _, room := signal.Stage(runID); room != "finale" || signal.Cleared(runID) != floors {
+	floors := floorRoom.Floors(tierID)
+	if _, room := floorRoom.Stage(runID); room != "finale" || floorRoom.Cleared(runID) != floors {
 		panic("Play the floors in order.")
 	}
 	save(cur, runID, draft(runID, floors, floors, "finished", "", runtime.ChainHeight()))
@@ -145,14 +145,14 @@ func BankOf(runID int64) string {
 	if !exists || !accepted || !isReady {
 		return ""
 	}
-	if _, _, yes := signal.Ended(runID); yes {
+	if _, _, yes := floorRoom.Ended(runID); yes {
 		return ""
 	}
 	cleared, open := between(runID)
 	if !open {
 		return ""
 	}
-	if signal.BudgetExpired(runID, cleared+1) {
+	if floorRoom.BudgetExpired(runID, cleared+1) {
 		return ""
 	}
 	offer, live := liveProposal(runID, cleared)
@@ -193,18 +193,18 @@ func Render(path string) string {
 	if held, yes := loadKept(id); yes {
 		return page + "## Run " + path + "\n\n**Banked.** " + strconv.Itoa(held.floors) + " floors kept. Either player can open the vault.\n"
 	}
-	if _, _, yes := signal.Ended(id); yes {
+	if _, _, yes := floorRoom.Ended(id); yes {
 		return page + "## Run " + path + "\n\nThis run has ended.\n"
 	}
-	floor, room := signal.Stage(id)
+	floor, room := floorRoom.Stage(id)
 	if room == "finale" {
 		return page + "## Run " + path + "\n\n**Ready to open.** The floors are clear.\n"
 	}
 	if BankOf(id) != "" {
 		return page + "## Run " + path + "\n\nA bank is proposed.\n"
 	}
-	if room == "code" && floor > 1 {
-		return page + "## Run " + path + "\n\nBetween floors. " + strconv.Itoa(floor-1) + " cleared.\n"
+	if cleared, yes := floorRoom.BankOpen(id); yes {
+		return page + "## Run " + path + "\n\nBetween floors. " + strconv.Itoa(cleared) + " cleared.\n"
 	}
 	return page + "## Run " + path + "\n\nFloor " + strconv.Itoa(floor) + " is open.\n"
 }
@@ -216,7 +216,7 @@ func recordEnd(cur realm, runID int64) (string, string) {
 		}
 		panic("The floors are clear.")
 	}
-	why, floor, yes := signal.Ended(runID)
+	why, floor, yes := floorRoom.Ended(runID)
 	if !yes {
 		panic("This run has not ended.")
 	}
@@ -239,15 +239,17 @@ func draft(runID int64, banked, reached int, outcome, failed string, endedAt int
 		panic("This run is not ready.")
 	}
 	misses, hints, hintSum := totals(runID, tierID)
+	winner, how := floorRoom.Winner(runID)
 	return record.MakeDraft(
 		playerA, playerB, tierID, split, banked, reached, outcome, failed,
 		acceptedAt, endedAt, misses, hints, hintSum,
+		floorRoom.Floors(tierID), floorRoom.Points(runID), winner, how,
 	)
 }
 
 func totals(runID int64, tierID string) (misses, hints, hintSum int) {
-	for floor := 1; floor <= tier.Floors(tierID); floor++ {
-		missCode, missSequence, hintCode, hintSequence, _, _, _, _ := signal.Floor(runID, floor)
+	for floor := 1; floor <= floorRoom.Floors(tierID); floor++ {
+		missCode, missSequence, hintCode, hintSequence := floorRoom.Tally(runID, floor)
 		misses += missCode + missSequence
 		hints += hintCode + hintSequence
 		hintSum += tier.HintSum(tierID, hintCode) + tier.HintSum(tierID, hintSequence)
@@ -256,16 +258,11 @@ func totals(runID int64, tierID string) (misses, hints, hintSum int) {
 }
 
 func between(runID int64) (int, bool) {
-	floor, room := signal.Stage(runID)
-	if room != "code" || floor < 2 {
-		return 0, false
-	}
-	return floor - 1, untouched(runID, floor)
+	return floorRoom.BankOpen(runID)
 }
 
 func untouched(runID int64, floor int) bool {
-	missCode, _, _, _, codeAt, _, _, _ := signal.Floor(runID, floor)
-	return missCode == 0 && codeAt == 0
+	return floorRoom.Untouched(runID, floor)
 }
 
 func liveProposal(runID int64, cleared int) (proposal, bool) {

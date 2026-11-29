@@ -19,7 +19,7 @@ func TestEncode_floorSnapshot(t *testing.T) {
 		TriesUnlimited: true,
 		Floors:         []Floor{{}},
 	})
-	want := `{"format":3,"world":"lantern","runID":12,"tier":"gentle","split":true,"stage":"code","floor":1,"seats":{"a":"g1a","b":"g1b"},"triesLeft":null,"hintLevel":0,"budget":{"start":0,"length":0},"bank":{"seat":"","floor":0},"banked":0,"failed":"","rank":0,"keys":{"pubA":"","pubB":"","anchor":"","rekeySeat":"","rekeyPub":"","rekeySealed":""},"guests":[],"floors":[{"missCode":0,"missSequence":0,"hintCode":0,"hintSequence":0,"codeHeight":0,"sequenceHeight":0,"key":""}]}`
+	want := `{"format":3,"world":"lantern","runID":12,"tier":"gentle","split":true,"stage":"code","floor":1,"seats":{"a":"g1a","b":"g1b"},"triesLeft":null,"hintLevel":0,"budget":{"start":0,"length":0},"bank":{"seat":"","floor":0},"banked":0,"failed":"","rank":0,"keys":{"pubA":"","pubB":"","anchor":"","rekeySeat":"","rekeyPub":"","rekeySealed":""},"guests":[],"floors":[{"missCode":0,"missSequence":0,"hintCode":0,"hintSequence":0,"codeHeight":0,"sequenceHeight":0,"key":"","detail":{}}]}`
 	uassert.Equal(t, want, got)
 }
 

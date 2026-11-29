@@ -68,6 +68,7 @@ func finish(a, b address, tierID string, floors int, accept, end int64, misses, 
 		Banked: floors, Reached: floors, Outcome: "finished",
 		AcceptedAt: accept, EndedAt: end,
 		Misses: misses, Hints: hints, HintSum: hintSum,
+		Floors: tier.Floors(tierID),
 	}
 }
 
@@ -139,7 +140,7 @@ func TestLeaderboard_floorsThenScore(cur realm, t *testing.T) {
 	banked := ResultDraft{
 		PlayerA: playerC, PlayerB: playerD, Tier: "gentle", Split: true,
 		Banked: 2, Reached: 2, Outcome: "banked",
-		AcceptedAt: 30, EndedAt: 40, Misses: 0, Hints: 0, HintSum: 0,
+		AcceptedAt: 30, EndedAt: 40, Misses: 0, Hints: 0, HintSum: 0, Floors: 3,
 	}
 	write(cur, vault1, 3, banked)
 	uassert.True(t, HasWon(lobby1, 3))
@@ -161,7 +162,7 @@ func TestFailedRun_staysOffTheBoard(cur realm, t *testing.T) {
 	failed := ResultDraft{
 		PlayerA: playerA, PlayerB: playerB, Tier: "hard", Split: true,
 		Banked: 0, Reached: 2, Outcome: "failed", Failed: "budget",
-		AcceptedAt: 60, EndedAt: 70, Misses: 1, Hints: 1, HintSum: 15,
+		AcceptedAt: 60, EndedAt: 70, Misses: 1, Hints: 1, HintSum: 15, Floors: 7,
 	}
 	write(cur, vault1, 5, failed)
 	uassert.False(t, HasWon(lobby1, 5))
@@ -201,7 +202,7 @@ func TestWriteResult_refusesABadResult(cur realm, t *testing.T) {
 		write(cur, vault1, 8, ResultDraft{
 			PlayerA: playerA, PlayerB: playerB, Tier: "gentle", Split: false,
 			Banked: 3, Reached: 3, Outcome: "banked",
-			AcceptedAt: 1, EndedAt: 2,
+			AcceptedAt: 1, EndedAt: 2, Floors: 3,
 		})
 	})
 	uassert.AbortsWithMessage(t, cur, "The finish is before the acceptance.", func() {
@@ -270,5 +271,24 @@ func TestReplacementLobby_keepsRunNumbersApart(cur realm, t *testing.T) {
 	})
 	uassert.AbortsWithMessage(t, cur, "A vault and its Lobby are separate realms.", func() {
 		allowFor(cur, operator, lobby2, lobby2)
+	})
+}
+
+func TestLeaderboard_morePointsRankFirst(cur realm, t *testing.T) {
+	slow := finish(testutils.TestAddress("points-a"), testutils.TestAddress("points-b"), "gentle", 3, 200, 260, 0, 0, 0)
+	slow.Split = false
+	slow.Points = 50
+	quick := finish(testutils.TestAddress("points-c"), testutils.TestAddress("points-d"), "gentle", 3, 200, 205, 0, 0, 0)
+	quick.Split = false
+	quick.Points = 30
+	write(cur, vault1, 40, quick)
+	write(cur, vault1, 41, slow)
+	uassert.Equal(t, 1, RankOf(lobby1, 41))
+	uassert.Equal(t, 2, RankOf(lobby1, 40))
+	uassert.True(t, strings.Contains(Result(lobby1, 41), `"points":50`))
+	uassert.AbortsWithMessage(t, cur, "A run has between 1 and 64 floors.", func() {
+		none := finish(testutils.TestAddress("points-e"), testutils.TestAddress("points-f"), "gentle", 3, 1, 2, 0, 0, 0)
+		none.Floors = 0
+		write(cur, vault1, 42, none)
 	})
 }
