@@ -26,6 +26,8 @@ export interface RoomDef {
 
 export interface World {
   id: string;
+  /** The world's game. Lantern-style worlds leave it out; the Duel's run page draws its hall. */
+  kind?: "duel";
   name: string;
   tagline: string;
   premise: string;
@@ -33,10 +35,14 @@ export interface World {
   Baton: ComponentType<BatonProps>;
   Mark: ComponentType<{ size?: number }>;
   HeroArt: ComponentType;
+  /** The picture on the hub card. Without it the card shows the baton on a glow. */
+  CardArt?: ComponentType;
   rooms: RoomDef[];
   /** An optional line for the world page, in the world's voice. */
   epigraph?: EpigraphLine;
   floorNoun?: string;
+  /** How to play for a world that is not Lantern's split clue. Shown in place of the split figure and the floors. */
+  teach?: ComponentType;
   Finale: ComponentType<{ open: boolean; seed: string }>;
   playFinale?: (
     tl: {

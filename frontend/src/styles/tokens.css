@@ -40,6 +40,26 @@
   --font-display: "IM Fell English", "Iowan Old Style", Georgia, serif;
   color-scheme: dark;
 }
+[data-world="duel"] {
+  --room: #121518;
+  --surface: #1a1e22;
+  --surface-2: #22272c;
+  --inset: #0c0e10;
+  --line: #2c3036;
+  --frame: #b8af9f;
+  --frame-dim: #5d6570;
+  --turn: #e2a54c;
+  --turn-hot: #f3c77f;
+  --turn-glow: rgba(226, 165, 76, 0.3);
+  --on-turn: #1a1003;
+  --sealed: #7fae8e;
+  --rejected: #d9645b;
+  --ink: #e7e2d8;
+  --smoke: #929aa3;
+  --vignette: rgba(0, 0, 0, 0.55);
+  --font-display: "IM Fell English", "Iowan Old Style", Georgia, serif;
+  color-scheme: dark;
+}
 [data-world="orrery"] {
   --room: #0b1020;
   --surface: #141b31;
@@ -121,6 +141,26 @@
     --font-display: "IM Fell English", "Iowan Old Style", Georgia, serif;
     color-scheme: light;
   }
+  :root:not([data-theme="night"]) [data-world="duel"] {
+    --room: #eeeae2;
+    --surface: #e3ded3;
+    --surface-2: #d8d2c5;
+    --inset: #faf8f3;
+    --line: #c7c0b2;
+    --frame: #3d4249;
+    --frame-dim: #8d8a82;
+    --turn: #8a4f0e;
+    --turn-hot: #a5621a;
+    --turn-glow: rgba(138, 79, 14, 0.2);
+    --on-turn: #fff8ec;
+    --sealed: #2f6f52;
+    --rejected: #a8322b;
+    --ink: #1e2125;
+    --smoke: #4f555c;
+    --vignette: rgba(40, 45, 50, 0.08);
+    --font-display: "IM Fell English", "Iowan Old Style", Georgia, serif;
+    color-scheme: light;
+  }
   :root:not([data-theme="night"]) [data-world="orrery"] {
     --room: #eef2fa;
     --surface: #e1e7f3;
@@ -199,6 +239,26 @@
   --ink: #2a2016;
   --smoke: #574e44;
   --vignette: rgba(120, 90, 50, 0.12);
+  --font-display: "IM Fell English", "Iowan Old Style", Georgia, serif;
+  color-scheme: light;
+}
+:root[data-theme="day"] [data-world="duel"] {
+  --room: #eeeae2;
+  --surface: #e3ded3;
+  --surface-2: #d8d2c5;
+  --inset: #faf8f3;
+  --line: #c7c0b2;
+  --frame: #3d4249;
+  --frame-dim: #8d8a82;
+  --turn: #8a4f0e;
+  --turn-hot: #a5621a;
+  --turn-glow: rgba(138, 79, 14, 0.2);
+  --on-turn: #fff8ec;
+  --sealed: #2f6f52;
+  --rejected: #a8322b;
+  --ink: #1e2125;
+  --smoke: #4f555c;
+  --vignette: rgba(40, 45, 50, 0.08);
   --font-display: "IM Fell English", "Iowan Old Style", Georgia, serif;
   color-scheme: light;
 }

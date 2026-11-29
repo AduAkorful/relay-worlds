@@ -1,0 +1,158 @@
+/* The Duel's own art. Colours come from the world's tokens, except the two armies' figures,
+   which keep the playtest's bone and slate in both themes so the pieces read the same by day. */
+
+.duel-piece { display: block; overflow: visible; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.45)); }
+.duel-piece .body { fill: var(--piece-fill); stroke-width: 2.2; stroke-linejoin: round; }
+.duel-piece .detail { fill: none; stroke-width: 2.2; stroke-linecap: round; }
+.duel-piece.dawn .body, .duel-piece.dawn .detail { stroke: #6c6457; }
+.duel-piece.dusk .body { stroke: #07080a; }
+.duel-piece.dusk .detail { stroke: #8d96a3; }
+.duel-piece .eye { fill: #e2a54c; }
+.duel-piece.dawn .eye { fill: #3d566b; }
+.duel-piece .wpn { transform-box: view-box; }
+.duel-piece.is-facing { transform: scaleX(-1); }
+
+/* The baton: a shield that takes the shell's relay states. */
+.duel-baton { display: block; overflow: visible; }
+.duel-baton-glow { fill: var(--turn-glow); opacity: 0; transition: opacity var(--t-move) var(--ease-arrive, ease); }
+.duel-baton-rim { fill: var(--surface-2); stroke: var(--frame); stroke-width: 2.5; }
+.duel-baton-face { fill: var(--inset); stroke: var(--frame-dim); stroke-width: 1.2; }
+.duel-baton-blade { stroke: var(--frame); stroke-width: 3; stroke-linecap: round; fill: none; }
+.duel-baton-guard { stroke: var(--turn); stroke-width: 3; stroke-linecap: round; fill: none; }
+.duel-baton.is-yours .duel-baton-glow { opacity: 1; }
+.duel-baton.is-yours .duel-baton-blade { stroke: var(--turn-hot); }
+.duel-baton.is-partner { opacity: 0.6; }
+.duel-baton.is-pending .duel-baton-glow { opacity: 1; animation: duel-baton-wait 1.4s ease-in-out infinite; }
+.duel-baton.is-rejected .duel-baton-guard, .duel-baton.is-rejected .duel-baton-blade { stroke: var(--rejected); }
+.duel-baton.is-sealed .duel-baton-guard { stroke: var(--sealed); }
+@keyframes duel-baton-wait { 50% { opacity: 0.3; } }
+
+/* The hero: two kings and a strip of floor by torchlight. */
+.hero-duel { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 440px; overflow: hidden; }
+.hero-duel-torch { position: absolute; width: 520px; max-width: 100%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, var(--turn-glow), transparent 62%); }
+.hero-duel-floor { position: relative; order: 2; margin-top: -26px; width: min(420px, 90%); height: 46px; display: grid; grid-template-columns: repeat(8, 1fr); transform: perspective(380px) rotateX(48deg); border: 1px solid var(--line); }
+.hero-duel-floor i:nth-child(odd) { background: var(--frame-dim); }
+.hero-duel-floor i:nth-child(even) { background: var(--surface-2); }
+.hero-duel-kings { position: relative; z-index: 1; order: 1; display: flex; gap: clamp(24px, 8vw, 72px); align-items: flex-end; }
+.hero-duel-kings .duel-piece { width: clamp(64px, 22vw, 96px); height: auto; }
+
+/* The finale: the trophy wall. */
+.duel-wall { position: relative; width: 300px; max-width: 100%; aspect-ratio: 1; margin: 0 auto; overflow: hidden; border-radius: 8px; }
+.duel-wall-stones { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(4, 1fr); gap: 4px; }
+.duel-wall-stones i { background: var(--surface-2); border: 1px solid var(--line); }
+.duel-wall-stones i:nth-child(6n + 4), .duel-wall-stones i:nth-child(6n + 5), .duel-wall-stones i:nth-child(6n + 6) { transform: translateX(18%); }
+.duel-wall-light { position: absolute; inset: -20%; background: radial-gradient(circle at 50% 38%, var(--turn-glow), transparent 55%); }
+.duel-wall-plaque { position: absolute; left: 50%; top: 22%; width: 62%; translate: -50% 0; padding: 12px 14px 16px; display: grid; justify-items: center; gap: 8px; background: var(--surface); border: 2px solid var(--frame); border-radius: 4px; box-shadow: 0 6px 18px var(--vignette); }
+.duel-wall-laurel { width: 72%; }
+.duel-wall-laurel ellipse { fill: var(--sealed); }
+.duel-wall-line { width: 80%; height: 3px; border-radius: 2px; background: var(--frame-dim); }
+.duel-wall-line.is-short { width: 52%; }
+.duel-wall-king { position: absolute; left: 50%; bottom: 8%; translate: -50% 0; }
+.duel-wall.is-closed .duel-wall-plaque, .duel-wall.is-closed .duel-wall-light { opacity: 0.25; }
+.duel-wall.is-open .duel-wall-king { transform: rotate(-78deg); transform-origin: 50% 100%; }
+
+.duel-teach ul { padding-left: 1.2em; }
+.duel-teach li + li { margin-top: 6px; }
+
+@container shell (max-width: 860px) {
+  .hero-duel { order: -1; min-height: 300px; }
+}
+
+.ready-hall p + p, .ready-hall p + .flame-button { margin-top: 10px; }
+.ready-hall-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+/* The hall: the board tilted back like the playtest's floor, figures standing up off it. */
+.duel-hall { display: grid; gap: 18px; }
+.duel-table { display: grid; grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.duel-side { display: grid; gap: 12px; }
+.duel-board-col { position: relative; }
+.duel-board-wrap { --tilt: 26deg; perspective: 1100px; padding: 6% 2% 2%; }
+.duel-board {
+  position: relative; display: grid; grid-template-columns: repeat(8, 1fr); aspect-ratio: 1; width: min(100%, 560px); margin: 0 auto;
+  transform: rotateX(var(--tilt)); transform-style: preserve-3d; transform-origin: 50% 60%;
+  border: 3px solid var(--frame-dim); box-shadow: 0 24px 40px var(--vignette);
+}
+.duel-square { position: relative; border: 0; padding: 0; margin: 0; cursor: pointer; }
+.duel-square.is-light { background: color-mix(in srgb, var(--frame) 62%, var(--surface)); }
+.duel-square.is-dark { background: color-mix(in srgb, var(--frame-dim) 80%, var(--inset)); }
+.duel-square[aria-disabled="true"] { cursor: default; }
+.duel-square.is-last { box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--turn) 22%, transparent); }
+.duel-square.is-selected { box-shadow: inset 0 0 0 3px var(--turn-hot); }
+.duel-square.is-target::after { content: ""; position: absolute; inset: 38%; border-radius: 50%; background: var(--turn); opacity: 0.75; }
+.duel-square.is-take::after { inset: 6%; background: none; border: 3px solid var(--turn); }
+.duel-square.is-check { box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--rejected) 45%, transparent); }
+.duel-square.is-pending { box-shadow: inset 0 0 0 3px var(--turn); animation: duel-wait 1.2s ease-in-out infinite; }
+.duel-square:focus-visible { outline: 3px solid var(--turn-hot); outline-offset: -3px; border-radius: 0; }
+.duel-rank, .duel-file { position: absolute; font: 600 10px/1 var(--font-mono, monospace); color: var(--ink); opacity: 0.55; pointer-events: none; }
+.duel-rank { top: 3px; left: 3px; }
+.duel-file { bottom: 3px; right: 4px; }
+@keyframes duel-wait { 50% { box-shadow: inset 0 0 0 3px transparent; } }
+
+.duel-slot { position: absolute; left: calc(var(--c) * 12.5%); top: calc(var(--r) * 12.5%); width: 12.5%; height: 12.5%; pointer-events: none; transform-style: preserve-3d; }
+.duel-upright { position: absolute; left: 6%; right: 6%; bottom: 18%; transform-origin: 50% 100%; transform: rotateX(calc(-1 * var(--tilt))); }
+.duel-stand { transform-origin: 50% 100%; }
+.duel-slot .duel-piece { width: 100%; height: auto; }
+.duel-slot.is-lifted .duel-stand { transform: translateY(-14%); opacity: 0.7; transition: transform var(--t-quick), opacity var(--t-quick); }
+
+.duel-say { position: absolute; left: calc(var(--c) * 12.5% + 6.25%); top: calc(var(--r) * 12.5%); z-index: 5; pointer-events: none; transform-origin: 50% 100%; transform: rotateX(calc(-1 * var(--tilt))) translate(-50%, -110%); animation: duel-say 260ms ease-out both; }
+.duel-say span { display: block; max-width: 220px; width: max-content; padding: 6px 10px; border-radius: 10px; font: italic 400 15px/1.3 var(--font-display); color: var(--ink); background: var(--surface); border: 1px solid var(--frame-dim); box-shadow: 0 6px 14px var(--vignette); }
+.duel-say.dusk span { background: var(--surface-2); }
+@keyframes duel-say { from { opacity: 0; } }
+
+.duel-spark { position: absolute; z-index: 6; width: 46px; height: 46px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, var(--turn-hot) 0 18%, transparent 20%), conic-gradient(from 0deg, transparent 0 8%, var(--turn-hot) 9% 11%, transparent 12% 33%, var(--turn-hot) 34% 36%, transparent 37% 58%, var(--turn-hot) 59% 61%, transparent 62% 83%, var(--turn-hot) 84% 86%, transparent 87%); mask: radial-gradient(circle, #000 60%, transparent 70%); }
+
+.duel-clock { display: grid; gap: 2px; padding: 14px 16px; border-radius: var(--radius-m, 10px); border: 1px solid var(--line); background: var(--surface); }
+.duel-clock span { color: var(--smoke); font-size: 14px; }
+.duel-clock b { font: 500 34px/1.1 var(--font-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+.duel-clock small { color: var(--smoke); font-size: 12px; }
+.duel-clock.is-low b { color: var(--turn-hot); }
+.duel-clock.is-grace { border-color: var(--turn); background: color-mix(in srgb, var(--turn) 10%, var(--surface)); }
+.duel-clock.is-out b, .duel-clock.is-grace b { color: var(--rejected); }
+.duel-clock.is-over b { font: 400 24px/1.2 var(--font-display); }
+.duel-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.duel-moves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 12px; margin: 0; padding: 0; list-style: none; max-height: 220px; overflow: auto; font: 13px/1.6 var(--font-mono, monospace); }
+.duel-moves span { color: var(--smoke); }
+.duel-promote { position: absolute; left: 50%; top: 50%; translate: -50% -50%; z-index: 10; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--frame); box-shadow: 0 10px 30px var(--vignette); }
+.duel-chronicle { margin: 0; padding: 0 0 0 1.1em; color: var(--smoke); font-size: 14px; max-height: 160px; overflow: auto; }
+.duel-chronicle q { font-family: var(--font-display); font-style: italic; color: var(--ink); }
+
+@container shell (max-width: 860px) {
+  .duel-table { grid-template-columns: 1fr; }
+  .duel-board-col { order: -1; }
+  .duel-board-wrap { --tilt: 18deg; padding: 4% 0 0; }
+  .duel-say span { max-width: 160px; font-size: 13px; }
+  /* The clock stays in view under the board: the side column's items join the table's grid. */
+  .duel-side { display: contents; }
+  .duel-clock {
+    position: sticky; bottom: 0; z-index: 5;
+    grid-template-columns: 1fr auto; align-items: baseline; column-gap: 12px;
+    background: var(--surface); box-shadow: 0 -8px 24px color-mix(in srgb, var(--bg, #000) 60%, transparent);
+  }
+  .duel-clock b { font-size: 26px; grid-row: 1; grid-column: 2; }
+  .duel-clock small { grid-column: 1 / -1; }
+  .duel-clock.is-over b { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .duel-board-wrap { --tilt: 0deg; }
+}
+
+/* The hub card's picture. */
+.duel-card { position: relative; z-index: 1; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.duel-card-kings { position: relative; z-index: 1; display: flex; gap: 22px; align-items: flex-end; margin-bottom: -30px; }
+.duel-card-kings .duel-piece { width: 76px; height: auto; filter: drop-shadow(0 6px 6px rgb(0 0 0 / .35)); }
+.duel-card-floor { width: min(220px, 84%); display: grid; grid-template-columns: repeat(8, 1fr); grid-auto-rows: 14px; transform: perspective(300px) rotateX(52deg); border: 1px solid var(--line); }
+.duel-card-floor i { background: var(--surface-2); }
+.duel-card-floor i.is-dark { background: var(--frame-dim); }
+
+/* The table of players on the world page. */
+.duel-table-list li { grid-template-columns: 2.5rem minmax(0, 1fr) auto; }
+.duel-table-list li.is-you { border-color: var(--turn); }
+@container shell (max-width: 560px) {
+  .duel-table-list li { grid-template-columns: 2rem minmax(0, 1fr); }
+  .duel-table-list .board-facts { grid-column: 2; }
+}
+
+/* The replay under a finished game's board. */
+.duel-replay { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; }
+.duel-replay span { min-width: 12rem; text-align: center; color: var(--smoke); font-size: 14px; }
+.duel-replay button { min-width: 44px; }

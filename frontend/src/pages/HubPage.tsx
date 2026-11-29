@@ -182,7 +182,7 @@ function WorldEnter({ entry, world, chapter }: { entry: DirectoryWorld; world: W
     <WorldScope world={world} className="world-card">
       <div className="world-card-art">
         <div className="world-card-glow" />
-        <Baton seed={`${world.id}-card`} size={54} state="yours" />
+        {world.CardArt ? <world.CardArt /> : <Baton seed={`${world.id}-card`} size={54} state="yours" />}
       </div>
       <span className="world-status">Chapter {roomNumeral(chapter)} · {status}</span>
       <h2><world.Mark size={20} /> {world.name}</h2>
