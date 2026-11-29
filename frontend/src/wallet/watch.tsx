@@ -120,7 +120,7 @@ const moveDetails: Record<string, string> = {
   hint: "Your hint was recorded.",
   proposed: "The bank was proposed. Your partner can confirm it.",
   banked: "Your cleared floors are banked.",
-  opened: "The vault result is recorded.",
+  opened: "The result is recorded.",
 };
 
 export function hasOutstanding(config: AppConfig, address: string, target: string, runId: string, action: string): boolean {

@@ -20,6 +20,7 @@ export function MyRunsPage({ config }: { config: AppConfig }) {
   const mine = useMyRuns(config, catalog.worlds, address, false, historyPage * 50);
   const inbox = useMyRuns(config, catalog.worlds, address, true, inboxPage * 50);
   const names = new Map((catalog.worlds ?? []).map((world) => [world.id, world.name]));
+  const lobbies = new Map((catalog.worlds ?? []).map((world) => [world.id, world.lobby]));
 
   useEffect(() => { document.title = "Your runs · Relay Worlds"; }, []);
 
@@ -37,8 +38,8 @@ export function MyRunsPage({ config }: { config: AppConfig }) {
             <button type="button" className="flame-button" onClick={account.connect}>Connect wallet</button>
           </div>
         ) : <>
-          <RunList title="Incoming invitations" list={inbox} page={inboxPage} onPage={setInboxPage} names={names} />
-          <RunList title="Accepted runs and sent invitations" list={mine} page={historyPage} onPage={setHistoryPage} names={names} />
+          <RunList title="Incoming invitations" list={inbox} page={inboxPage} onPage={setInboxPage} names={names} lobbies={lobbies} config={config} />
+          <RunList title="Accepted runs and sent invitations" list={mine} page={historyPage} onPage={setHistoryPage} names={names} lobbies={lobbies} config={config} />
         </>}
       </main>
       <footer className="site-footer"><span>Relay Worlds</span><span>Built on Gno.land</span></footer>
@@ -53,15 +54,15 @@ export function MyRunsPage({ config }: { config: AppConfig }) {
   );
 }
 
-function RunList({ title, list, page, onPage, names }: {
-  title: string; list: ReturnType<typeof useMyRuns>; page: number; onPage: (page: number) => void; names: Map<string, string>;
+function RunList({ title, list, page, onPage, names, lobbies, config }: {
+  title: string; list: ReturnType<typeof useMyRuns>; page: number; onPage: (page: number) => void; names: Map<string, string>; lobbies: Map<string, string>; config: AppConfig;
 }) {
   return <section className="run-list">
     <h2>{title}</h2>
     {list.error && <p role="alert">{list.error}</p>}
     {list.pending && <p role="status">Reading…</p>}
     {list.rows?.length === 0 && !list.error && <p>No runs on this page.</p>}
-    {list.rows?.map((row) => <RunRow key={`${row.world}-${row.id}`} row={row} name={names.get(row.world) || row.world} />)}
+    {list.rows?.map((row) => <RunRow key={`${row.world}-${row.id}`} row={row} name={names.get(row.world) || row.world} config={config} lobby={lobbies.get(row.world)} />)}
     {(page > 0 || list.more) && <div className="action-buttons">
       <button className="quiet-button" disabled={page === 0 || list.pending} onClick={() => onPage(page - 1)}>Previous page</button>
       <button className="quiet-button" disabled={!list.more || list.pending} onClick={() => onPage(page + 1)}>Next page</button>

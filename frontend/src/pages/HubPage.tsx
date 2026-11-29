@@ -26,6 +26,7 @@ export function HubPage({ config }: { config: AppConfig }) {
   const pending = usePending(config, address);
   const mine = useMyRuns(config, catalog.worlds, address);
   const names = new Map((catalog.worlds ?? []).map((world) => [world.id, world.name]));
+  const lobbies = new Map((catalog.worlds ?? []).map((world) => [world.id, world.lobby]));
   const [query, setQuery] = useState("");
   const [invalid, setInvalid] = useState(false);
   const listed = (catalog.worlds ?? []).filter((entry) => entry.status !== "retired");
@@ -147,7 +148,7 @@ export function HubPage({ config }: { config: AppConfig }) {
             <p className="board-empty">You haven't played a run yet. <a href="/runs">All your runs →</a></p>
           ) : (
             <div className="run-list">
-              {mine.rows?.slice(0, 3).map((row) => <RunRow key={`${row.world}-${row.id}`} row={row} name={names.get(row.world) || row.world} />)}
+              {mine.rows?.slice(0, 3).map((row) => <RunRow key={`${row.world}-${row.id}`} row={row} name={names.get(row.world) || row.world} config={config} lobby={lobbies.get(row.world)} />)}
               <a className="text-link" href="/runs">All your runs →</a>
             </div>
           )}

@@ -1,3 +1,4 @@
+import { presentationFor } from "../worlds/registry";
 import { useEffect, useState } from "react";
 import { readGuestRooms, type GuestRoom } from "../chain/directory";
 import type { AppConfig } from "../config";
@@ -37,7 +38,7 @@ export function GuestShelf({ config, worldId, rooms }: { config: AppConfig; worl
         <button className="quiet-button" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous guests</button>
         <button className="quiet-button" disabled={shown?.length !== 50} onClick={() => setPage(page + 1)}>Next guests</button>
       </div>}
-      <p className="shelf-note">Guest rooms open after your crew wins.</p>
+      <p className="shelf-note">{presentationFor(worldId)?.kind === "duel" ? "Guest rooms open once a game\u2019s verdict is recorded, win, lose or draw." : "Guest rooms open after your crew wins."}</p>
     </section>
   );
 }

@@ -5,6 +5,7 @@ import { useCatalog, useGuestRooms } from "../chain/catalog";
 import { useHealth } from "../chain/health";
 import type { AppConfig } from "../config";
 import { GuestShelf } from "../ui/GuestShelf";
+import { DuelStandings } from "../ui/DuelStandings";
 import { Leaderboard } from "../ui/Leaderboard";
 import { NodeBanner } from "../ui/NodeBanner";
 import { TopBar } from "../ui/Chrome";
@@ -73,6 +74,7 @@ function WorldLive({ config, world, lobby, record, retired }: { config: AppConfi
   const account = useAccount(config);
   const nodeDown = health.down;
   const [first, second] = world.premise.split(". ");
+  const duel = world.kind === "duel";
 
   useEffect(() => { document.title = `${world.name} · Relay Worlds`; }, [world.name]);
 
@@ -94,8 +96,14 @@ function WorldLive({ config, world, lobby, record, retired }: { config: AppConfi
             <span className="room-kicker">{world.name.toUpperCase()} · A RELAY WORLD</span>
             <h1 className="hero-title">{first}.<br /><em>{second}</em></h1>
             <Epigraph line={world.epigraph} />
-            <p className="hero-lede">{world.tagline} Each of you holds the {world.batonNoun} for your own room, and the chain confirms every handoff.</p>
-            <p><a className="quiet-button" href="/how-to-play#sample">Try a sample floor</a></p>
+            {duel ? (
+              <p className="hero-lede">{world.tagline} Every move is a transaction, and the chain keeps the clock.</p>
+            ) : (
+              <>
+                <p className="hero-lede">{world.tagline} Each of you holds the {world.batonNoun} for your own room, and the chain confirms every handoff.</p>
+                <p><a className="quiet-button" href="/how-to-play#sample">Try a sample floor</a></p>
+              </>
+            )}
             <div className="start-card">
               <div className="start-step">
                 <span className="eyebrow">Start a run</span>
@@ -103,7 +111,7 @@ function WorldLive({ config, world, lobby, record, retired }: { config: AppConfi
               </div>
               <div className="start-divider"><span>or</span></div>
               <form className="start-step rejoin" onSubmit={rejoin}>
-                <span className="eyebrow">Rejoin your crew</span>
+                <span className="eyebrow">{duel ? "Rejoin a game" : "Rejoin your crew"}</span>
                 <label className="field field--inline">
                   <span>Run number</span>
                   <input
@@ -133,10 +141,14 @@ function WorldLive({ config, world, lobby, record, retired }: { config: AppConfi
               </li>
             ))}
           </ol>
-          <p className="journey-note">Every step is a transaction signed by the right wallet. Rooms check each move against the assigned wallet and floor.</p>
+          <p className="journey-note">{duel
+            ? "Every move is a transaction from the seat whose turn it is. The hall checks it against the rules and the clock."
+            : "Every step is a transaction signed by the right wallet. Rooms check each move against the assigned wallet and floor."}</p>
         </section>
 
-        <Leaderboard config={config} worldId={world.id} lobby={lobby} record={record} />
+        {duel
+          ? <DuelStandings config={config} lobby={lobby} record={record} you={account.wallet.kind === "connected" ? account.wallet.address : ""} />
+          : <Leaderboard config={config} worldId={world.id} lobby={lobby} record={record} />}
         <GuestShelf config={config} worldId={world.id} rooms={guests} />
       </main>
       <footer className="site-footer"><span>Relay Worlds</span><span>Built on Gno.land</span></footer>
