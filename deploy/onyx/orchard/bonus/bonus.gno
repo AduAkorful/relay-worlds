@@ -18,7 +18,7 @@ import (
 const (
 	// packagePath is this room. scripts/prepare-realms rewrites the publisher.
 	// The operator has not confirmed the key that will publish this room.
-	packagePath = "gno.land/r/g1ggnzalejvqfkttgtx378ksv4g4efhg69cjrgzq/relay_worlds/orchard/bonus/v1"
+	packagePath = "gno.land/r/g1rvwn6saqxy4fdpmuhxyvugwvlcjzxhh2cw9zuz/relay_worlds/orchard/bonus/v1"
 	hubPath     = "gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/orchard/hub/v1"
 	// lobbyPath is the world's Lobby this page links to. Calls name their Lobby,
 	// so a run from a replacement Lobby can still enter.
