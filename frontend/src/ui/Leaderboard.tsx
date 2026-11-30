@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { readBoard, type BoardRow } from "../chain/board";
-import { isOpenTier, readTiers, type TierRow } from "../chain/tiers";
+import { isOpenTier, readTiers, tierName, type TierRow } from "../chain/tiers";
 import type { AppConfig } from "../config";
 import { shortAddress } from "./Chrome";
 
@@ -51,7 +51,7 @@ export function Leaderboard({ config, worldId, lobby, record, harvest = false }:
       {tiers && tiers.length > 0 && (
         <div className="segmented" role="tablist" aria-label="Tier">
           {tiers.map((item) => (
-            <button key={item.id} type="button" role="tab" aria-selected={item.id === selected} onClick={() => { setTierId(item.id); setOffset(0); }}>{label(item.id)}</button>
+            <button key={item.id} type="button" role="tab" aria-selected={item.id === selected} onClick={() => { setTierId(item.id); setOffset(0); }}>{tierName(item.id)}</button>
           ))}
         </div>
       )}
@@ -113,8 +113,4 @@ export function Leaderboard({ config, worldId, lobby, record, harvest = false }:
         : "Casual top 100. Each wallet pair’s best result counts per tier and clue mode. More floors come first, then lower score, then the earlier result. A bank can improve your standing."}</p>
     </section>
   );
-}
-
-function label(id: string): string {
-  return id.charAt(0).toUpperCase() + id.slice(1);
 }

@@ -1,6 +1,7 @@
 import type { AppConfig } from "../config";
 import { isPackagePath } from "../config";
 import { canonicalWorldId, gnoQuote, queryString } from "../gno";
+import { isRecord, text } from "./json";
 
 export type DirectoryWorld = {
   id: string;
@@ -59,12 +60,4 @@ export async function readGuestRooms(config: AppConfig, worldId: string, signal?
   if (!canonicalWorldId(worldId) || !Number.isSafeInteger(offset) || offset < 0) throw new Error("That world id cannot be read.");
   const json = await queryString(config, `${config.directoryPath}.GuestRoomsPage(${gnoQuote(worldId)}, ${offset}, 50)`, signal);
   return parseGuestRooms(json, worldId);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function text(value: unknown): string {
-  return typeof value === "string" ? value : "";
 }

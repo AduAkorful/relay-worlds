@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import fixturesText from "../../../realms/lib/puzzle/fixtures.json?raw";
 import { parseClue, readReplay } from "../chain/clue";
 import { actingSeat, roomPaths } from "../chain/rooms";
 import { floorAnchor, floorKey, hexOf } from "../keys/anchor";
@@ -32,15 +33,9 @@ describe("a floor", () => {
   });
 
   it("matches the shared fixtures", async () => {
-    const fixtures = {
-      puzzleVersion: "5a885a924ba3bff28d7c6ec3db30fc32142c92cc27e02827793ef7784d26e5d5",
-      salt: "lantern-v1",
-      cases: [
-        { runID: 12, floor: 1, code: "YARD|ivory,white,indigo,violet|Y:ivory,A:white,R:indigo,D:violet", order: "3 2 1 4" },
-        { runID: 12, floor: 2, code: "REEF|teal,ivory,ivory,violet|R:teal,E:ivory,F:violet", order: "2 3 1 4" },
-        { runID: 3, floor: 7, code: "KEYHOLES|slate,teal,rose,sage,violet,indigo,teal,coral|K:slate,E:teal,Y:rose,H:sage,O:violet,L:indigo,S:coral", order: "3 1 2 4 6 5" },
-      ],
-    };
+    // The realm library's fixtures, so the port and puzzle.gno are held to one contract.
+    const fixtures = JSON.parse(fixturesText) as { puzzleVersion: string; salt: string; cases: { runID: number; floor: number; code: string; order: string }[] };
+    expect(fixtures.cases.length).toBeGreaterThanOrEqual(3);
     expect(await puzzleVersion()).toBe(fixtures.puzzleVersion);
     const key = await openKey();
     for (const item of fixtures.cases) {

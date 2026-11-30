@@ -1,7 +1,7 @@
 import type { AppConfig } from "../config";
 import { isPackagePath } from "../config";
 import { canonicalRunId, gnoQuote, queryString } from "../gno";
-import { readCount } from "./progress";
+import { isRecord, readCount } from "./json";
 
 export type BoardRow = {
   rank: number;
@@ -103,8 +103,4 @@ export function parseStandingOf(json: string): StandingRow | null {
 export async function readStandings(config: AppConfig, record: string, tier: string, offset: number, signal?: AbortSignal): Promise<StandingRow[]> {
   if (!Number.isSafeInteger(offset) || offset < 0 || offset >= 1000 || !isPackagePath(record) || !/^[a-z0-9-]+$/.test(tier)) throw new Error("That table cannot be read.");
   return parseStandings(await queryString(config, `${record}.Standings(${gnoQuote(tier)}, ${offset}, 20)`, signal));
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }

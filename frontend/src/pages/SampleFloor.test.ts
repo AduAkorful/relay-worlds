@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { PALETTE } from "../puzzle/generate";
-import { WORDS } from "../puzzle/generated/words";
+import { PALETTE } from "../lantern/generate";
+import { WORDS } from "../lantern/generated/words";
 import { sampleClue } from "./SampleFloor";
 
 describe("sample floor", () => {

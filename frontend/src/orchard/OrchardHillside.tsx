@@ -9,11 +9,12 @@ import type { GuestRoom } from "../chain/directory";
 import { parseHillside, type Hillside, type Tree, type Weather } from "../chain/orchard";
 import type { Progress } from "../chain/progress";
 import { orchardPaths } from "../chain/rooms";
-import { gnoQuote, queryString, realmLink, transactionLink } from "../gno";
-import { layoutHillside } from "../orchard/layout";
-import { preview, yields, type Preview } from "../orchard/rules";
-import { sceneMarkup, TREE_NAME, WEATHER_NAME, YEAR } from "../orchard/scene";
-import { TreeFigure, yearPart } from "../orchard/trees";
+import { realmLink, transactionLink } from "../gno";
+import { useEnteredGuests } from "../chain/catalog";
+import { layoutHillside } from "./layout";
+import { preview, yields, type Preview } from "./rules";
+import { sceneMarkup, TREE_NAME, WEATHER_NAME, YEAR } from "./scene";
+import { TreeFigure, yearPart } from "./trees";
 import type { TxSheet } from "../ui/SigningSheet";
 import { browserAdena, sendCall } from "../wallet/adena";
 import { hasOutstanding, remember, usePending } from "../wallet/watch";
@@ -60,29 +61,6 @@ export function budgetLeft(progress: Progress, height: string): number | null {
   return start + length - Number(height);
 }
 
-/** The guest rooms this run has entered. Entry is per run, so it is read again after each confirmed transaction. */
-function useEntered(config: AppConfig, guests: GuestRoom[], lobby: string, run: string, watch: boolean, confirmed: boolean): Set<string> {
-  const [entered, setEntered] = useState<Set<string>>(new Set());
-  const paths = guests.map((guest) => guest.path).join(" ");
-  useEffect(() => {
-    if (!watch || !paths) return;
-    const controller = new AbortController();
-    void (async () => {
-      const done = new Set<string>();
-      for (const path of paths.split(" ")) {
-        try {
-          if (await queryString(config, `${path}.Epilogue(${gnoQuote(lobby)}, ${run})`, controller.signal)) done.add(path);
-        } catch {
-          // An unreadable room keeps its button.
-        }
-      }
-      if (!controller.signal.aborted) setEntered(done);
-    })();
-    return () => controller.abort();
-  }, [config, paths, lobby, run, watch, confirmed]);
-  return entered;
-}
-
 function usePortrait(ref: React.RefObject<HTMLDivElement | null>): boolean {
   const [portrait, setPortrait] = useState(false);
   useLayoutEffect(() => {
@@ -117,7 +95,7 @@ export function OrchardHillside({ config, worldId, lobby, progress, address, nod
   const layout = useMemo(() => (h ? layoutHillside(h, Number(run), progress.tier, portrait) : null), [lattice, run, progress.tier, portrait]); // eslint-disable-line react-hooks/exhaustive-deps
   const reduced = typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const txState = usePending(config, address);
-  const entered = useEntered(config, guests, lobby, run, progress.stage === "guest" || progress.stage === "complete", txState?.stage === "confirmed");
+  const entered = useEnteredGuests(config, guests, lobby, run, progress.stage === "guest" || progress.stage === "complete", txState?.stage);
 
   const [packet, setPacket] = useState<number | null>(null);
   const [picked, setPicked] = useState<number | null>(null);

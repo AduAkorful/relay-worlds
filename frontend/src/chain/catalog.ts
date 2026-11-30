@@ -1,5 +1,6 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { AppConfig } from "../config";
+import { gnoQuote, queryString } from "../gno";
 import { readGuestRooms, readWorlds } from "./directory";
 import type { DirectoryWorld, GuestRoom } from "./directory";
 
@@ -100,4 +101,33 @@ export function useGuestRooms(config: AppConfig, worldId: string): GuestRoom[] |
   useEffect(() => { if (worldId) watchGuests(worldId); }, [worldId]);
   const snapshot = useCatalog(config);
   return snapshot.guests[worldId];
+}
+
+/**
+ * The guest rooms this run has entered. Entry is per run: a reviewed room's epilogue is empty
+ * until a seat enters, so a room whose epilogue reads back is entered. Read every few seconds,
+ * and again whenever `refresh` changes, such as after a confirmed transaction.
+ */
+export function useEnteredGuests(config: AppConfig, guests: GuestRoom[], lobby: string, run: string, watch: boolean, refresh?: unknown): Set<string> {
+  const [entered, setEntered] = useState<Set<string>>(new Set());
+  const paths = guests.map((guest) => guest.path).join(" ");
+  useEffect(() => {
+    if (!watch || !paths) return;
+    const controller = new AbortController();
+    async function read() {
+      const done = new Set<string>();
+      for (const path of paths.split(" ")) {
+        try {
+          if (await queryString(config, `${path}.Epilogue(${gnoQuote(lobby)}, ${run})`, controller.signal)) done.add(path);
+        } catch {
+          // An unreadable room keeps its button: entering is still the player's choice.
+        }
+      }
+      if (!controller.signal.aborted) setEntered(done);
+    }
+    void read();
+    const timer = window.setInterval(() => { void read(); }, 6_000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [config, paths, lobby, run, watch, refresh]);
+  return entered;
 }

@@ -9,14 +9,15 @@ import { floorKey, hexOf } from "../keys/anchor";
 import { loadPrivateKey, makeFloorKey } from "../keys/floorKey";
 import { openSecret, sealRecovery } from "../keys/seal";
 import { saveRunSecret } from "../keys/secret";
-import { floorSeed, generateCode, generateOrder, hintSentence, puzzleVersion } from "../puzzle/generate";
+import { floorSeed, generateCode, generateOrder, hintSentence, puzzleVersion } from "./generate";
 import { useWorld } from "../worlds/context";
 import { matchesAnchor, readRecovery, recoveryContext, secretFor, secretId, type Recovery } from "../keys/recovery";
 import type { GuestRoom } from "../chain/directory";
-import { CodeEntry, SwitchEntry } from "../ui/FloorEntry";
+import { CodeEntry, SwitchEntry } from "./FloorEntry";
 import type { TxSheet } from "../ui/SigningSheet";
 import { browserAdena, sendCall } from "../wallet/adena";
 import { hasOutstanding, remember } from "../wallet/watch";
+import { useEnteredGuests } from "../chain/catalog";
 
 export function PlayFloor({ config, worldId, lobby, progress, seat, address, nodeDown, height, onConnect, onSheet, guests = [], needsResult = false }: {
   config: AppConfig;
@@ -34,6 +35,7 @@ export function PlayFloor({ config, worldId, lobby, progress, seat, address, nod
 }) {
   const { batonNoun } = useWorld();
   const rooms = useMemo(() => roomPaths(lobby), [lobby]);
+  const entered = useEnteredGuests(config, guests, lobby, progress.runId, progress.stage === "guest" || progress.stage === "complete");
   const [tier, setTier] = useState<TierRow | null>(null);
   const [recovery, setRecovery] = useState<Recovery | null>(null);
   const [recoveryStatus, setRecoveryStatus] = useState("");
@@ -234,7 +236,7 @@ export function PlayFloor({ config, worldId, lobby, progress, seat, address, nod
           void sign(rooms.vault, "OpenVault", [run], fallback, [["Run", run]]);
         }}>Open the vault</button>
       )}
-      {(progress.stage === "guest" || progress.stage === "complete") && guests.map((guest) => (
+      {(progress.stage === "guest" || progress.stage === "complete") && guests.filter((guest) => !entered.has(guest.path)).map((guest) => (
         <button key={guest.path} className="flame-button" type="button" disabled={nodeDown} onClick={() => {
           const fallback = transactionLink(config, guest.path, "Enter", { lobby, runID: run });
           void sign(guest.path, "Enter", [lobby, run], fallback, [["Run", run], ["Room", guest.title || guest.path], ["Publisher", guest.path.split("/")[2] ?? ""], ["Target", guest.path]]);

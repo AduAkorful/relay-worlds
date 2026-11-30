@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseHillside, type Hillside } from "../chain/orchard";
 import type { Progress } from "../chain/progress";
-import { budgetLeft, previewLines } from "../pages/OrchardHillside";
+import { budgetLeft, previewLines } from "./OrchardHillside";
 import { layoutHillside, riverPoly } from "./layout";
 import { preview } from "./rules";
 import { moundLabel, sceneMarkup } from "./scene";

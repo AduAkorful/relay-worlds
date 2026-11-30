@@ -1,6 +1,7 @@
 import { isPackagePath } from "../config";
 import { isAccountAddress } from "../gno";
 import { realmSentence } from "../chain/tx";
+import { isRecord } from "../chain/json";
 
 /** The injected Adena response, from the wallet docs checked 2026-11-27. */
 export type AdenaResponse = {
@@ -127,8 +128,4 @@ export async function sendCall(client: AdenaClient, chainId: string, caller: str
   const judged = classify(response);
   if (judged.kind === "ok") return { kind: "failed", message: "The wallet did not return a transaction hash." };
   return judged;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import type { Clue } from "../chain/clue";
 import { actingSeat } from "../chain/rooms";
-import { floorSeed, generateCode, generateOrder, sha256 } from "../puzzle/generate";
-import { CodeEntry, SwitchEntry } from "../ui/FloorEntry";
+import { floorSeed, generateCode, generateOrder, sha256 } from "../lantern/generate";
+import { CodeEntry, SwitchEntry } from "../lantern/FloorEntry";
 
 // The sample is a floor 1 made by the same generator the realms use, from a fixed seed
 // that no run can have. It is checked in this page and never sent to a chain.

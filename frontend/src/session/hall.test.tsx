@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { AppConfig } from "../config";
 import { clockLine, parseTiers, tierLabel, tierSummary } from "../chain/tiers";
-import { ReadyHall, outcomeLine } from "../ui/ReadyHall";
+import { ReadyHall, outcomeLine } from "../duel/ReadyHall";
 import type { SessionAccount } from "./chain";
 import { gnot, hallFrom, type HallSession } from "./useHallSession";
 

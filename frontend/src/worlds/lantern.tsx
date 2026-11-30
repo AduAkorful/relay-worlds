@@ -1,5 +1,5 @@
 import { RunFlame } from "../flame/RunFlame";
-import { PALETTE } from "../puzzle/generate";
+import { PALETTE } from "../lantern/generate";
 import type { BatonProps, World } from "./types";
 
 function FlameBaton({ seed, state = "idle", size = 80, className, label }: BatonProps) {

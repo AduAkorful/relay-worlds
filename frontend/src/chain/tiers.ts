@@ -1,7 +1,7 @@
 import type { AppConfig } from "../config";
 import { isPackagePath } from "../config";
 import { queryString } from "../gno";
-import { readCount } from "./progress";
+import { isRecord, readCount } from "./json";
 
 export type TierRow = {
   id: string;
@@ -93,18 +93,20 @@ function counts(value: unknown, floors: number, name: string): number[] {
   });
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
 
 /** A clocked tier's terms, such as "60 seconds a move, then 10 seconds of grace." */
 export function clockLine(tier: TierRow): string {
   return `${tier.moveSeconds} seconds a move, then ${tier.graceSeconds} seconds of grace.`;
 }
 
+/** A tier id as a name: "gentle" is "Gentle". */
+export function tierName(id: string): string {
+  return id ? id.charAt(0).toUpperCase() + id.slice(1) : "Tier";
+}
+
 /** The tier's name and its clock or floor count, for a picker. */
 export function tierLabel(tier: TierRow): string {
-  const name = tier.id.charAt(0).toUpperCase() + tier.id.slice(1);
+  const name = tierName(tier.id);
   if (tier.moveSeconds) return `${name} · ${tier.moveSeconds} s a move`;
   if (tier.orchard) return `${name} · ${tier.orchard.mounds} mounds`;
   return `${name} · ${tier.floors === 1 ? "1 floor" : `${tier.floors} floors`}`;

@@ -3,7 +3,7 @@ import type { AppConfig } from "../config";
 import type { Progress } from "../chain/progress";
 import { isPackagePath } from "../config";
 import { transactionLink } from "../gno";
-import { clockLine, orchardFacts, readTiers, tierSummary, type TierRow } from "../chain/tiers";
+import { clockLine, orchardFacts, readTiers, tierName, tierSummary, type TierRow } from "../chain/tiers";
 import { floorAnchor, hexOf } from "../keys/anchor";
 import { makeFloorKey, pairSecret } from "../keys/floorKey";
 import { shortAddress } from "../ui/Chrome";
@@ -186,8 +186,4 @@ function Seat({ label, army, address, yours }: { label: string; army: string; ad
       {address ? <small><abbr className="mono" title={address}>{shortAddress(address)}</abbr></small> : <small>Waiting</small>}
     </div>
   );
-}
-
-function tierName(id: string): string {
-  return id ? id.charAt(0).toUpperCase() + id.slice(1) : "Tier";
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { readDuelBoard } from "../chain/duel";
 import { readOrchardRow } from "../chain/orchard";
+import { tierName } from "../chain/tiers";
 import { duelPaths, orchardPaths } from "../chain/rooms";
 import type { ListedRun } from "../chain/runs";
 import type { AppConfig } from "../config";
@@ -18,9 +19,9 @@ export function RunRow({ row, name, config, lobby }: { row: ListedRun; name: str
   const orchardState = useOrchardState(orchard && row.accepted ? config : undefined, lobby ?? "", row);
   const state = duel ? duelState : orchardState;
   const summary = !row.accepted ? "Waiting for a partner"
-    : duel ? `${label(row.tier)} · ${state || "Reading the board…"}`
-      : orchard ? `${label(row.tier)} · ${state || "Reading the hillside…"}`
-        : label(row.tier);
+    : duel ? `${tierName(row.tier)} · ${state || "Reading the board…"}`
+      : orchard ? `${tierName(row.tier)} · ${state || "Reading the hillside…"}`
+        : tierName(row.tier);
   const seat = duel ? `${row.seat === "a" ? "Player A" : "Player B"} · ${armyLine(row.seat)}` : row.seat === "a" ? "Player A" : "Player B";
   const yours = state === "Your move" || state === "Your turn to plant";
   const body = (
@@ -65,8 +66,4 @@ function useOrchardState(config: AppConfig | undefined, lobby: string, row: List
     return () => controller.abort();
   }, [config, lobby, row.id, row.seat]);
   return state;
-}
-
-function label(id: string): string {
-  return id.charAt(0).toUpperCase() + id.slice(1);
 }

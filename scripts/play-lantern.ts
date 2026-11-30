@@ -5,7 +5,7 @@ import { generateKeyPairSync, diffieHellman } from "node:crypto";
 
 import { createdRunId, decodeTx } from "../frontend/src/chain/tx.ts";
 import { floorAnchor, floorKey, hexOf } from "../frontend/src/keys/anchor.ts";
-import { floorSeed, generateCode, generateOrder, openKey } from "../frontend/src/puzzle/generate.ts";
+import { floorSeed, generateCode, generateOrder, openKey } from "../frontend/src/lantern/generate.ts";
 
 const rpc = required("RPC");
 const remote = required("REMOTE");

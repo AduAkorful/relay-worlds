@@ -5,7 +5,7 @@ import { useCatalog, useGuestRooms } from "../chain/catalog";
 import { useHealth } from "../chain/health";
 import type { AppConfig } from "../config";
 import { GuestShelf } from "../ui/GuestShelf";
-import { DuelStandings } from "../ui/DuelStandings";
+import { DuelStandings } from "../duel/DuelStandings";
 import { Leaderboard } from "../ui/Leaderboard";
 import { NodeBanner } from "../ui/NodeBanner";
 import { TopBar } from "../ui/Chrome";

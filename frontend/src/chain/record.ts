@@ -1,5 +1,5 @@
 import { isPackagePath } from "../config";
-import { readCount } from "./progress";
+import { isRecord, readCount, text } from "./json";
 
 export type RunOutcome = "finished" | "banked" | "failed";
 
@@ -142,12 +142,4 @@ export function pairBestRun(json: string): { lobby: string; runId: string } | nu
 
 function count(value: number, one: string, many: string): string {
   return `${value} ${value === 1 ? one : many}`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function text(value: unknown): string {
-  return typeof value === "string" ? value : "";
 }

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { readStandings, type StandingRow } from "../chain/board";
 import { readTiers, tierLabel, type TierRow } from "../chain/tiers";
 import type { AppConfig } from "../config";
-import { shortAddress } from "./Chrome";
+import { shortAddress } from "../ui/Chrome";
 
 const PAGE = 20;
 

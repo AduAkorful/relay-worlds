@@ -4,7 +4,7 @@
 import { useState } from "react";
 import type { AppConfig } from "../config";
 import { hallTerms, type HallSession, type ReadyOutcome } from "../session/useHallSession";
-import type { TxSheet } from "./SigningSheet";
+import type { TxSheet } from "../ui/SigningSheet";
 
 type Props = {
   config: AppConfig;

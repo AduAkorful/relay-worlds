@@ -1,5 +1,6 @@
 import { actingSeat } from "./rooms";
 import { parseGuestRooms, type GuestRoom } from "./directory";
+import { isRecord, readCount, text } from "./json";
 
 export type FloorRecord = {
   missCode: number;
@@ -113,12 +114,6 @@ export function pollWaitMs(attempt: number, hidden: boolean, blockMs: number): n
   return Math.min(15_000, Math.max(2_000, blockMs));
 }
 
-export function readCount(value: unknown, label: string, document: string): number {
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || !Number.isSafeInteger(value)) {
-    throw new Error(`The ${document} has a ${label} this app cannot read.`);
-  }
-  return value;
-}
 
 /** Format 3 progress, as `Encode` writes it. Any other format is refused. */
 export function parseProgress(json: string): Progress {
@@ -210,13 +205,7 @@ function parseFloor(value: unknown): FloorRecord {
   };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
 
-function text(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
 
 /** A floor's `detail` is a JSON object written by the floor room. `{}` means the room has none. */
 function detailText(value: unknown): string {

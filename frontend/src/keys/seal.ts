@@ -1,5 +1,5 @@
 import { bytesOf, hexOf } from "./anchor";
-import { sha256 } from "../puzzle/generate";
+import { sha256 } from "../lantern/generate";
 
 /** Encrypt the 32-byte pair secret to a new seat key. The result is hex, which the Lobby accepts. */
 export async function sealSecret(mine: CryptoKey, recipientHex: string, secret: Uint8Array, context: string): Promise<string> {

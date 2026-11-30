@@ -8,16 +8,17 @@ import type { GuestRoom } from "../chain/directory";
 import type { Progress } from "../chain/progress";
 import { parseDuelBoard, type DuelBoard } from "../chain/duel";
 import { duelPaths } from "../chain/rooms";
-import { gnoQuote, queryString, realmLink, transactionLink } from "../gno";
-import { Board, cellOf, type Bubble } from "../duel/Board";
-import { playMove, settle, type FightPlan } from "../duel/fight";
-import { PIECE_NAMES, type PieceKind } from "../duel/pieces";
-import { apply, checkMove, fromFen, legalMoves, needsPromotion, squareName, squareOf, targetsFrom, toFen, uciOf, type Pos } from "../duel/rules";
-import { makeVoice, type Line, type VoiceKind } from "../duel/voices";
-import { ARMY_NAME, endingLine } from "../duel/words";
+import { realmLink, transactionLink } from "../gno";
+import { useEnteredGuests } from "../chain/catalog";
+import { Board, cellOf, type Bubble } from "./Board";
+import { playMove, settle, type FightPlan } from "./fight";
+import { PIECE_NAMES, type PieceKind } from "./pieces";
+import { apply, checkMove, fromFen, legalMoves, needsPromotion, squareName, squareOf, targetsFrom, toFen, uciOf, type Pos } from "./rules";
+import { makeVoice, type Line, type VoiceKind } from "./voices";
+import { ARMY_NAME, endingLine } from "./words";
 import { sendWithSession } from "../session/chain";
 import { useHallSession } from "../session/useHallSession";
-import { ReadyHall } from "../ui/ReadyHall";
+import { ReadyHall } from "./ReadyHall";
 import type { TxSheet } from "../ui/SigningSheet";
 import { browserAdena, sendCall } from "../wallet/adena";
 import { hasOutstanding, remember } from "../wallet/watch";
@@ -98,34 +99,6 @@ export function replayPositions(moves: { uci: string }[]): string[] | null {
   return out;
 }
 
-/**
- * Guest rooms this run has entered. A reviewed guest room's epilogue is empty until a seat
- * enters it, so the hall stops offering Enter once the epilogue reads back.
- */
-function useEnteredRooms(config: AppConfig, guests: GuestRoom[], lobby: string, run: string, watch: boolean): Set<string> {
-  const [entered, setEntered] = useState<Set<string>>(new Set());
-  const paths = guests.map((guest) => guest.path).join(" ");
-  useEffect(() => {
-    if (!watch || !paths) return;
-    const controller = new AbortController();
-    async function read() {
-      const done = new Set<string>();
-      for (const path of paths.split(" ")) {
-        try {
-          if (await queryString(config, `${path}.Epilogue(${gnoQuote(lobby)}, ${run})`, controller.signal)) done.add(path);
-        } catch {
-          // An unreadable room keeps its button: entering is still the player's choice.
-        }
-      }
-      if (!controller.signal.aborted) setEntered(done);
-    }
-    void read();
-    const timer = window.setInterval(() => { void read(); }, 6_000);
-    return () => { controller.abort(); window.clearInterval(timer); };
-  }, [config, paths, lobby, run, watch]);
-  return entered;
-}
-
 const mmss = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
 export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, onConnect, onSheet, guests }: Props) {
@@ -144,7 +117,7 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
   const flipped = seat === "b";
   const hall = useHallSession(config, seat ? address : "", paths?.hall ?? "");
   const voice = useMemo(() => makeVoice(), []);
-  const enteredAll = useEnteredRooms(config, guests, lobby, progress.runId, progress.stage === "guest" || progress.stage === "complete");
+  const enteredAll = useEnteredGuests(config, guests, lobby, progress.runId, progress.stage === "guest" || progress.stage === "complete");
 
   // The position on screen. It trails the chain's by one move while that move plays out.
   const [shown, setShown] = useState<{ fen: string; count: number } | null>(null);
@@ -160,6 +133,12 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
   const [replay, setReplay] = useState<number | null>(null);
   const stepping = useRef(false);
   const spoken = useRef(new Set<string>());
+  const lineCount = useRef(0);
+
+  /** Adds a chronicle line once. A key already in the list is skipped, so a replayed read cannot repeat it. */
+  function chronicleAdd(item: Chronicle) {
+    setChronicle((items) => (items.some((old) => old.key === item.key) ? items : [item, ...items].slice(0, 12)));
+  }
   // Ends the fight on screen at once: a click, or a fight that runs long in a hidden tab.
   const skipFight = useRef<(() => void) | null>(null);
   const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -175,7 +154,7 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
       if (spoken.current.has(once)) return;
       spoken.current.add(once);
     }
-    setChronicle((items) => [{ key: `${Date.now()}-${line.id}`, text: line.text, voice: line.id }, ...items].slice(0, 12));
+    chronicleAdd({ key: `voice-${(lineCount.current += 1)}`, text: line.text, voice: line.id });
     if (at === null) return;
     const bubble: Bubble = { key: `${Date.now()}-${line.id}-${Math.random()}`, text: line.text, cell: at, army: army(side) };
     setBubbles((items) => [...items, bubble].slice(-2));
@@ -244,7 +223,7 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
           if (!spoken.current.has(`take-${n}`)) {
             spoken.current.add(`take-${n}`);
             const name = `${ARMY_NAME[mover]}'s ${PIECE_NAMES[plan.attacker]} takes the ${PIECE_NAMES[plan.victim.kind]} on ${added.uci.slice(2, 4)}.`;
-            setChronicle((items) => [{ key: `${n}-take`, text: name }, ...items].slice(0, 12));
+            chronicleAdd({ key: `${n}-take`, text: name });
           }
           if (Math.random() < 0.4) speak(plan.to, voice(plan.attacker, "boast"), mover, `boast-${n}`);
         }

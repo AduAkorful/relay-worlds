@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { DuelBoard, DuelHow } from "../chain/duel";
-import { cellOf, squareAt } from "../duel/Board";
-import { fromFen, squareOf } from "../duel/rules";
-import { allLines, makeVoice, underdog } from "../duel/voices";
-import { endingLine, stateLine } from "../duel/words";
+import { cellOf, squareAt } from "./Board";
+import { fromFen, squareOf } from "./rules";
+import { allLines, makeVoice, underdog } from "./voices";
+import { endingLine, stateLine } from "./words";
 import { CLAIM_MARGIN, START_FEN, clockState, planFor, replayPositions } from "./DuelHall";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";

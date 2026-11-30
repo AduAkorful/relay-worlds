@@ -1,7 +1,7 @@
 import type { AppConfig } from "../config";
 import { isPackagePath } from "../config";
 import { canonicalRunId, queryString, queryStringAt } from "../gno";
-import { readCount } from "./progress";
+import { isRecord, readCount } from "./json";
 
 export type Tree = "apple" | "cherry" | "pine" | "hive";
 export type Weather = "fair" | "frost" | "flood" | "drought";
@@ -214,8 +214,4 @@ function parseSeason(entry: unknown, mounds: number): Season {
     throw new Error("The hillside has an almanac season this app cannot read.");
   }
   return { weather, place, hits };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
