@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppConfig } from "./config";
-import { canonicalRunId, decodeStatus, gnoQuote, queryString, queryStringAt, realmLink, realmPathLink, transactionLink } from "./gno";
+import { canonicalRunId, decodeStatus, gnoQuote, NotPublishedError, queryError, queryString, queryStringAt, realmLink, realmPathLink, transactionLink } from "./gno";
 
 const config: AppConfig = {
   rpcUrl: "http://127.0.0.1:26657",
@@ -67,11 +67,25 @@ describe("queryString", () => {
 
     const rejected = { result: { response: { ResponseBase: { Data: null, Error: { msg: "x" }, Log: "package not found" } } } };
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(rejected))));
-    await expect(queryString(config, "x.Y()")).rejects.toThrow("package not found");
+    await expect(queryString(config, "x.Y()")).rejects.toThrow(NotPublishedError);
 
     const empty = { result: { response: { ResponseBase: { Data: null, Error: null } } } };
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(empty))));
     await expect(queryString(config, "x.Y()")).rejects.toThrow("no query data");
+  });
+});
+
+describe("query errors", () => {
+  const banner = "--= Error =--\nData: vm.InvalidPkgPathError{abciError:vm.abciError{}}\nMsg Traces:\n    0  /gnoroot/gno.land/pkg/sdk/vm/errors.go:89 - package not found: gno.land/r/x/directory/v1\nStack Trace:\n    0  /gnoroot/tm2/pkg/errors/errors.go:93";
+  it("names a missing realm plainly, with no stack trace", () => {
+    const error = queryError(banner);
+    expect(error).toBeInstanceOf(NotPublishedError);
+    expect(error.message).not.toMatch(/gnoroot|Stack|--=/);
+  });
+  it("keeps a realm's own panic sentence and a trace's message", () => {
+    expect(queryError("--= Error =--\npanic: Run 9 does not exist.\ngoroutine 1").message).toBe("Run 9 does not exist.");
+    expect(queryError("--= Error =--\nMsg Traces:\n    0  /a/b.go:1 - bad expression\nStack Trace:\n 0 /x").message).toBe("bad expression");
+    expect(queryError("").message).toBe("Gno rejected the query.");
   });
 });
 

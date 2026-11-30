@@ -65,13 +65,32 @@ export async function rpcCall(rpcUrl: string, id: string, method: string, params
   return rpc;
 }
 
+/** A read of a realm this network does not have: not uploaded yet, or a wrong path in the settings. */
+export class NotPublishedError extends Error {
+  constructor() {
+    super("This part of Relay Worlds is not published on this network yet.");
+    this.name = "NotPublishedError";
+  }
+}
+
+/** The node's query log as one sentence: never its error banner or stack trace. */
+export function queryError(log: string): Error {
+  if (/package not found|InvalidPkgPathError/.test(log)) return new NotPublishedError();
+  const panic = log.match(/panic: ([^\n]+)/);
+  if (panic) return new Error(panic[1]!.trim());
+  const trace = log.match(/Msg Traces:\s*0\s+\S+ - ([^\n]+)/);
+  if (trace) return new Error(trace[1]!.trim());
+  const line = log.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("--="));
+  return new Error(line && line.length <= 160 ? line : "Gno rejected the query.");
+}
+
 /** One vm/qeval_json read. `data` is the base64 expression, matching the Gno JSON query. */
 async function queryEval(config: AppConfig, expression: string, signal?: AbortSignal): Promise<unknown> {
   const data = bytesToBase64(new TextEncoder().encode(expression));
   const rpc = await rpcCall(config.rpcUrl, "relay-worlds-query", "abci_query", { path: "vm/qeval_json", data, prove: false }, signal);
   const query = rpc.result?.response?.ResponseBase;
   if (!query) throw new Error("RPC response did not include an application query result.");
-  if (query.Error) throw new Error(query.Log || "Gno rejected the query.");
+  if (query.Error) throw queryError(query.Log ?? "");
   if (!query.Data) throw new Error("Gno returned no query data.");
   const decoded = JSON.parse(new TextDecoder().decode(decodeBase64(query.Data))) as { results?: unknown };
   return decoded.results;

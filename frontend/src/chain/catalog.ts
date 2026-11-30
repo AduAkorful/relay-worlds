@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { AppConfig } from "../config";
-import { gnoQuote, queryString } from "../gno";
+import { gnoQuote, NotPublishedError, queryString } from "../gno";
 import { readGuestRooms, readWorlds } from "./directory";
 import type { DirectoryWorld, GuestRoom } from "./directory";
 
@@ -42,7 +42,9 @@ async function refreshWorlds() {
     catalog = {
       ...catalog,
       pending: false,
-      error: cause instanceof Error ? cause.message : "The directory could not be read.",
+      error: cause instanceof NotPublishedError
+        ? "The worlds are not published on this network yet. Try a floor with no wallet in the meantime."
+        : cause instanceof Error ? cause.message : "The directory could not be read.",
     };
     emit();
   }
