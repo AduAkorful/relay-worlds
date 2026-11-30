@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# Uploads deploy/onyx/ to Onyx in plan 04's order, then registers the worlds.
+#
+#   scripts/upload-onyx <core-key-name> <guest-key-name>
+#
+# Both keys must be in your local gnokey. It asks for each passphrase once and
+# keeps them in memory only. Safe to run again: packages already on chain, worlds
+# already registered and doors already allowed are skipped. It stops at the first
+# failure.
+set -euo pipefail
+
+if [[ $# -ne 2 ]]; then
+  echo "Usage: scripts/upload-onyx <core-key-name> <guest-key-name>" >&2
+  exit 2
+fi
+core_key=$1
+guest_key=$2
+
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+gnokey=${GNOKEY:-gnokey}
+remote=${ONYX_RPC:-https://rpc.onyx.testnets.gno.land:443}
+chain=${ONYX_CHAIN:-onyx-1}
+onyx=${ONYX_BUNDLE:-$repo/deploy/onyx}
+
+module_of() { sed -nE 's|^module = "([^"]+)"$|\1|p' "$1/gnomod.toml"; }
+core=$(module_of "$onyx/directory" | sed -E 's|^gno\.land/r/([^/]+)/.*|\1|')
+guest=$(module_of "$onyx/lantern/bonus" | sed -E 's|^gno\.land/r/([^/]+)/.*|\1|')
+
+address_of() {
+  "$gnokey" list 2>/dev/null | awk -v name="$1" '$2 == name { found = 1 } found && /addr:/ { for (i = 1; i <= NF; i++) if ($i == "addr:") { print $(i + 1); exit } }' | tr -d ','
+}
+for pair in "$core_key:$core" "$guest_key:$guest"; do
+  key=${pair%%:*} want=${pair#*:}
+  have=$(address_of "$key")
+  if [[ $have != "$want" ]]; then
+    echo "Key '$key' is ${have:-not in gnokey}; the bundle needs $want." >&2
+    exit 1
+  fi
+done
+
+balance() { "$gnokey" query "bank/balances/$1" -remote "$remote" 2>/dev/null | sed -nE 's/^data: "([0-9]*)ugnot"$/\1/p'; }
+core_bal=$(balance "$core"); guest_bal=$(balance "$guest")
+echo "Core $core: $(( ${core_bal:-0} / 1000000 )) GNOT (a full upload uses about 93)."
+echo "Guest $guest: $(( ${guest_bal:-0} / 1000000 )) GNOT (it uses about 4)."
+if (( ${core_bal:-0} < 95000000 || ${guest_bal:-0} < 5000000 )); then
+  read -rp "That may run out partway. A rerun resumes where it stopped. Continue? [y/N] " go
+  [[ $go == y || $go == Y ]] || exit 1
+fi
+
+read -rsp "Passphrase for $core_key: " core_pass; echo
+read -rsp "Passphrase for $guest_key: " guest_pass; echo
+pass_for() { [[ $1 == "$core_key" ]] && printf '%s\n' "$core_pass" || printf '%s\n' "$guest_pass"; }
+
+on_chain() { "$gnokey" query vm/qfile -data "$1" -remote "$remote" 2>&1 | grep -q '^data:'; }
+qeval() { "$gnokey" query vm/qeval -data "$1" -remote "$remote" 2>&1; }
+
+# Simulates first for the gas, then broadcasts with a fifth more and a fee at the chain's price.
+# A signature refused for its sequence means the previous transaction was not counted yet: wait and retry.
+maketx() {
+  local key=$1; shift
+  local out try
+  for try in 1 2 3 4 5; do
+    if out=$(pass_for "$key" | "$gnokey" maketx "$@" -chainid "$chain" -remote "$remote" -insecure-password-stdin "$key" 2>&1); then
+      printf '%s\n' "$out"; return 0
+    fi
+    grep -q "signature verification failed\|unauthorized error" <<<"$out" && [[ $try -lt 5 ]] || { printf '%s\n' "$out"; return 1; }
+    sleep 4
+  done
+}
+
+send() {
+  local key=$1; shift
+  local sim used wanted price per fee out
+  sim=$(maketx "$key" "$@" -gas-wanted 3000000000 -gas-fee 3000000ugnot -simulate only -broadcast) || {
+    echo "$sim" | grep -vE '^\s+[0-9]+ ' | head -20 >&2; return 1; }
+  used=$(echo "$sim" | sed -nE 's/^GAS USED: *([0-9]+).*/\1/p' | head -1)
+  [[ -n $used && $used -gt 0 ]] || { echo "$sim" | head -20 >&2; return 1; }
+  wanted=$(( used * 6 / 5 + 1000000 ))
+  price=$("$gnokey" query auth/gasprice -remote "$remote" 2>/dev/null | tr -d ' ",')
+  per=$(sed -nE 's/^gas:([0-9]+)$/\1/p' <<<"$price"); price=$(sed -nE 's/^price:([0-9]+)ugnot$/\1/p' <<<"$price")
+  per=${per:-1000}; price=${price:-1}
+  fee=$(( (wanted * price + per - 1) / per ))
+  out=$(maketx "$key" "$@" -gas-wanted "$wanted" -gas-fee "${fee}ugnot" -broadcast) || {
+    echo "$out" | grep -vE '^\s+[0-9]+ ' | head -20 >&2; return 1; }
+  echo "$out" | grep -E 'GAS USED|STORAGE FEE|TX HASH' | tr -s ' ' | tr '\n' ' '; echo
+  sleep 4 # one more block, so the next signature sees this one counted
+}
+
+order=(
+  lib/run lib/tier lib/board lib/puzzle lib/progress lib/page lib/duel lib/orchard
+  directory names
+  lantern/lobby lantern/record lantern/signal lantern/switch_room lantern/vault lantern/hub lantern/bonus
+  duel/lobby duel/record duel/hall duel/vault duel/hub duel/bonus
+  orchard/lobby orchard/record orchard/hillside orchard/vault orchard/hub orchard/bonus
+)
+
+n=0
+for dir in "${order[@]}"; do
+  n=$((n + 1))
+  path=$(module_of "$onyx/$dir")
+  key=$core_key
+  [[ $path == gno.land/r/$guest/* ]] && key=$guest_key
+  if on_chain "$path"; then
+    echo "[$n/29] $dir: already on chain"
+    continue
+  fi
+  echo -n "[$n/29] $dir: "
+  send "$key" addpkg -pkgdir "$onyx/$dir" -pkgpath "$path" || { echo "Upload of $dir failed." >&2; exit 1; }
+  for _ in $(seq 1 20); do on_chain "$path" && break; sleep 3; done
+  on_chain "$path" || { echo "$path was sent but is not readable yet. Wait, then run this again." >&2; exit 1; }
+done
+
+directory="gno.land/r/$core/relay_worlds/directory/v1"
+while IFS='|' read -r id name _; do
+  [[ -z $id || $id == \#* ]] && continue
+  base="gno.land/r/$core/relay_worlds/$id"
+  lobby="$base/lobby/v1" record="$base/record/v1" hub="$base/hub/v1" vault="$base/vault/v1"
+  bonus="gno.land/r/$guest/relay_worlds/$id/bonus/v1"
+  if qeval "$directory.Worlds()" | grep -q "\\\\\"id\\\\\":\\\\\"$id\\\\\"\|\"id\":\"$id\""; then
+    echo "$id: already in the directory"
+  else
+    echo -n "$id: RegisterWorld "
+    send "$core_key" call -pkgpath "$directory" -func RegisterWorld -args "$id" -args "$name" -args live -args "$lobby" -args "$record" -args "$hub"
+  fi
+  if qeval "$record.IsLobby(\"$lobby\")" | grep -q 'true'; then
+    echo "$id: door already allowed"
+  else
+    echo -n "$id: AllowVault "
+    send "$core_key" call -pkgpath "$record" -func AllowVault -args "$vault" -args "$lobby"
+  fi
+  echo -n "$id: guest room Register "
+  send "$guest_key" call -pkgpath "$bonus" -func Register
+done < "$repo/realms/worlds.conf"
+
+echo
+echo "Done. Directory: $directory"
+echo "Check it on gnoweb: https://onyx.testnets.gno.land/r/$core/relay_worlds/directory/v1"

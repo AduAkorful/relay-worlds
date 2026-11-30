@@ -60,7 +60,7 @@ Status is the JSON-RPC method `status`. Reads are `abci_query` with path `vm/qev
 ## Local and Onyx acceptance
 
 1. Run the pinned realm suite, the frontend tests and production build, and `scripts/play-lantern`, `scripts/play-duel` and `scripts/play-orchard`, each on a fresh local node.
-2. The operator verifies control of both publisher keys, uploads the generated bundle, allows each world's door in that world's record, and registers Lantern, the Duel, Orchard and their reference guests in the directory.
+2. The operator verifies control of both publisher keys, then runs `scripts/upload-onyx <core-key> <guest-key>` with both keys in the local gnokey. It uploads the generated bundle in order, allows each world's door in that world's record, and registers Lantern, the Duel, Orchard and their reference guests in the directory. It can be run again: finished steps are skipped. The full upload stores about 91 GNOT of data under the core key and about 3.5 GNOT under the guest key.
 3. Set `VITE_REVIEWED_GUEST_PATHS` to the exact guest realm paths approved for native signing. Leave it empty until review. Other directory listings link to gnoweb with third-party provenance.
 4. Play each world with two funded Onyx wallets in Adena. Create and copy the exact invitation, accept from the invited wallet, play to the end, open the door, check the board and proof links, then enter the independently published guest.
 5. Record the Onyx run and validate setup and handoffs with the pilot cohort before broader promotion.
