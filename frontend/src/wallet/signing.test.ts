@@ -43,7 +43,9 @@ describe("Adena responses", () => {
     }
     // The pinned node's deliver log: the VM panic, then a stack trace after the panic line.
     const log = "--= Error =--\nData: errors.FmtError{}\nMsg Traces:\n    0  errors.go:103 - VM panic: The game is over.\nStacktrace:\npanic: The game is over.\nResign at gno.land/r/x/duel/hall/v1/hall.gno:159\n\n\nStack Trace:\n    0  errors.go:88\n";
-    expect(realmSentence(log)).toBe("The game is over.");
+    expect(realmSentence(log)).toBe("The game is over.");    // A wallet failure that carries the same log is cut to the sentence; a plain one is kept.
+    expect(classify({ status: "failure", type: "TRANSACTION_FAILED", message: log })).toEqual({ kind: "failed", message: "The game is over." });
+    expect(classify({ status: "failure", type: "TRANSACTION_FAILED", message: "Insufficient funds." })).toEqual({ kind: "failed", message: "Insufficient funds." });
   });
 
   it("reads the account address and chain id", () => {

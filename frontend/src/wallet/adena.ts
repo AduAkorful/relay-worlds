@@ -1,5 +1,6 @@
 import { isPackagePath } from "../config";
 import { isAccountAddress } from "../gno";
+import { realmSentence } from "../chain/tx";
 
 /** The injected Adena response, from the wallet docs checked 2026-11-27. */
 export type AdenaResponse = {
@@ -85,7 +86,9 @@ export function classify(response: AdenaResponse): WalletProblem | { kind: "ok" 
     return { kind: "rejected" };
   }
   if (type === "NOT_CONNECTED" || response.code === 1000) return { kind: "failed", message: "Adena has not connected to this page." };
-  return { kind: "failed", message: response.message || "Adena could not complete that." };
+  // A refusal the wallet simulated carries the realm's panic and a stack trace. Keep the sentence.
+  const message = response.message || "Adena could not complete that.";
+  return { kind: "failed", message: message.includes("panic: ") ? realmSentence(message) : message };
 }
 
 export function readAccount(response: AdenaResponse): Account | null {
