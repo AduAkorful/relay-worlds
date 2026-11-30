@@ -1,7 +1,0 @@
-package lobby
-
-import "strings"
-
-func shareRunLink(runID string) string {
-	return " · [Share run](" + strings.TrimPrefix("@HUB_PATH@", "gno.land") + ":" + runID + ")"
-}

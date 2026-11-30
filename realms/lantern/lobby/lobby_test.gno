@@ -188,7 +188,7 @@ func TestNoteHead_followsTheChain(cur realm, t *testing.T) {
 		noteHeadAsUser(cur, playerA, id, k1)
 	})
 	uassert.AbortsWithMessage(t, cur, "A "+worldName+" room records the floor key.", func() {
-		noteHead(cur, "gno.land/r/g1vfhkuatn94c82cnvd9eksetjta047h6l4aup75/relay_worlds/bonus_room/v1", id, k1)
+		noteHead(cur, "gno.land/r/g1vfhkuatn94c82cnvd9eksetjta047h6l4aup75/relay_worlds/lantern/bonus/v1", id, k1)
 	})
 	uassert.AbortsWithMessage(t, cur, "That floor key doesn't match this run.", func() {
 		noteHead(cur, roomPath, id, k2)

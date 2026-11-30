@@ -3,8 +3,8 @@ import { addressOf, b64, bech32, bech32Valid, createSessionMessage, encodedKey, 
 import { capFor, feeFor, judgeSession, MOVE_GAS, parseGasPrice, parseSessionAccount, readBroadcast, type SessionAccount } from "./chain";
 import { sessionFromSecret, storeName } from "./key";
 
-// Golden values from scripts/duel-session-spike/session.js, whose moves landed on gnodev and
-// through the operator's Adena (plan 27 §6a). The secret is 1, 2, … 32.
+// Golden values from the session-key spike (since removed), whose moves landed on gnodev and
+// through the operator's Adena. The secret is 1, 2, … 32.
 const secret = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 const golden = {
   pub: "AoS/dWImK71pQAhXSPO+avpSrjFxVRgezjG2Y1HM/6Sw",
@@ -56,7 +56,7 @@ describe("the session codec", () => {
     expect(message.value.session_key.value).toBeInstanceOf(Uint8Array);
     expect([...message.value.session_key.value]).toEqual([0x0a, 33, ...unb64(golden.pub)]);
     expect(message.value.allow_paths).toEqual([`vm/exec:${hall}`]);
-    // A zero spend_period breaks the signature gno-js-client makes. See plan 27 §6a.
+    // A zero spend_period breaks the signature: the client signs "0" and the chain omits it.
     expect(message.value.spend_period).toBe("86400");
     expect(message.value.expires_at).toBe("1700021600");
     expect([...revokeSessionMessage(main, key.pub).value.session_key.value]).toEqual([...encodedKey(key.pub)]);

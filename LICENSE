@@ -8,9 +8,9 @@ granted, except as stated below.
    network, solely to review or judge Relay Worlds.
 
 2. Bonus room integrations. You may copy, modify, and deploy the reference
-   Bonus Room in realms/bonus_room/ to build your own room that integrates with
-   a Relay Worlds deployment through the Vault's public interface (HasWon and
-   IsMember). Your room remains your own work.
+   Bonus Room in realms/lantern/bonus/ to build your own room that integrates
+   with a Relay Worlds deployment through the record's public interface (HasWon
+   and IsMember). Your room remains your own work.
 
 3. Deployed realms. Calling or importing Relay Worlds realms that are already
    deployed on a Gno.land network, through their public functions, does not
