@@ -1,0 +1,14 @@
+# The Vercel build needs frontend/ and the realm files it reads (word list, fixtures).
+/prototype
+/plans
+/AGENTS.md
+/.claude
+/deploy
+/docs
+/scripts
+/.github
+/frontend/dist
+/frontend/sound-src/out
+**/node_modules
+.env*
+!frontend/.env.example

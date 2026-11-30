@@ -11,3 +11,5 @@ frontend/.env.*.local
 
 # Rendered sound previews; the generator is source, its output is not.
 /frontend/sound-src/out/
+/.vercel
+/.env.local
