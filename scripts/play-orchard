@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Starts a fresh local gnodev with a generated Orchard world and plays the Orchard checks in
+# play-orchard.ts: invite and accept, refused plantings, a Gentle hillside planted to the
+# harvest with every read checked against the app's rules port, the door, the record's
+# points, the guest room for both seats, and a Hard hillside that ends on its block budget.
+# Orchard is not in realms/worlds.conf yet, so its line is written here, as scripts/test-realms does.
+# The test1 seed is read from the pinned toolchain and is not written here.
+# Player seeds stay in the temp gnokey home.
+set -euo pipefail
+
+repo=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+gno_root=${GNOROOT:-/tmp/rw-gno/root}
+gnokey=${GNOKEY:-/tmp/rw-gno/gnokey}
+gnodev=${GNODEV:-/tmp/rw-gno/gnodev}
+remote=${REMOTE:-127.0.0.1:26757}
+rpc=${RPC:-http://127.0.0.1:26757}
+gnoweb=${GNOWEB:-http://127.0.0.1:8891}
+work=${WORK:-/tmp/rw-play-orchard}
+password=${PASSWORD:-pw}
+publisher=g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5
+bonus_publisher=g1vfhkuatn94c82cnvd9eksetjta047h6l4aup75
+
+if [[ ! -x "$gnokey" || ! -x "$gnodev" ]]; then
+  echo "The pinned gno toolchain is not at /tmp/rw-gno." >&2
+  exit 1
+fi
+
+listener=$(ss -ltnp 2>/dev/null | sed -n "s/.*:26757 .*pid=\\([0-9]*\\).*/\\1/p" | head -1 || true)
+if [[ -n "${listener}" ]]; then
+  args=$(ps -p "$listener" -o args= || true)
+  case "$args" in
+    *gnodev*) kill "$listener" || true; sleep 1 ;;
+    *) echo "127.0.0.1:26757 is already in use." >&2; exit 1 ;;
+  esac
+fi
+
+rm -rf "$work"
+mkdir -p "$work/keys"
+key_home=$work/keys
+
+# The Orchard line scripts/test-realms generates, alone, so the node loads one world.
+printf '%s\n' "orchard|Orchard|orchard-v1|orchard|The cider press|The press turns. The keeper writes your harvest in the orchard book." > "$work/orchard.conf"
+RELAY_WORLDS_CONF="$work/orchard.conf" "$repo/scripts/prepare-realms" "$publisher" "$work/world" "$bonus_publisher" >/dev/null
+
+seed=$(sed -n 's/.*DefaultAccount_Seed[[:space:]]*=[[:space:]]*"\(.*\)".*/\1/p' "$gno_root/gno.land/pkg/integration/node_testing.go")
+if [[ -z "$seed" ]]; then
+  echo "The toolchain seed constant is missing." >&2
+  exit 1
+fi
+got=$(printf '%s\n%s\n%s\n' "$seed" "$password" "$password" | "$gnokey" add test1 -home "$key_home" -recover -insecure-password-stdin -nobackup 2>&1 | grep -oE 'g1[0-9a-z]{38}' | head -1)
+unset seed
+if [[ "$got" != "$publisher" ]]; then
+  echo "test1 did not match the local publisher." >&2
+  exit 1
+fi
+
+add_player() {
+  printf '%s\n%s\n' "$password" "$password" | "$gnokey" add "$1" -home "$key_home" -insecure-password-stdin -nobackup 2>&1 | grep -oE 'g1[0-9a-z]{38}' | head -1
+}
+player_a=$(add_player player-a)
+player_b=$(add_player player-b)
+
+GNOROOT=$gno_root "$gnodev" local \
+  -C "$work/world" \
+  -root "$gno_root" \
+  -chain-id dev \
+  -node-rpc-listener "$remote" \
+  -web-listener 127.0.0.1:8891 \
+  -no-watch \
+  -add-account "${player_a}=10000000000ugnot" \
+  -add-account "${player_b}=10000000000ugnot" \
+  >"$work/gnodev.log" 2>&1 &
+node_pid=$!
+
+ready=0
+for _ in $(seq 1 60); do
+  if curl -sf "$rpc/status" >/dev/null; then
+    ready=1
+    break
+  fi
+  if ! kill -0 "$node_pid" 2>/dev/null; then
+    echo "gnodev stopped before it was ready. See $work/gnodev.log" >&2
+    exit 1
+  fi
+  sleep 0.5
+done
+if [[ "$ready" != 1 ]]; then
+  echo "gnodev did not open $rpc." >&2
+  kill "$node_pid" || true
+  exit 1
+fi
+
+export RPC=$rpc REMOTE=$remote GNOKEY=$gnokey KEY_HOME=$key_home PASSWORD=$password
+export PLAYER_A=$player_a PLAYER_B=$player_b PUBLISHER=$publisher BONUS_PUBLISHER=$bonus_publisher GNOWEB=$gnoweb
+node --experimental-strip-types --import "$repo/scripts/play-loader.mjs" "$repo/scripts/play-orchard.ts"
+echo "gnodev pid $node_pid is still listening on $remote" >&2
