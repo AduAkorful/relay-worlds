@@ -4,6 +4,7 @@ import type { FormEvent } from "react";
 import { useCatalog, useGuestRooms } from "../chain/catalog";
 import { useHealth } from "../chain/health";
 import type { AppConfig } from "../config";
+import { HowToPlayModal } from "../ui/HowToPlay";
 import { GuestShelf } from "../ui/GuestShelf";
 import { OpenSeatsList } from "../ui/OpenSeatsList";
 import { DuelStandings } from "../duel/DuelStandings";
@@ -78,6 +79,7 @@ function WorldLive({ config, world, lobby, record, retired }: { config: AppConfi
   useScore(styleFor(world.kind), "waiting");
   const [number, setNumber] = useState("");
   const [invalid, setInvalid] = useState(false);
+  const [teaching, setTeaching] = useState(false);
   const account = useAccount(config);
   const nodeDown = health.down;
   const [first, second] = world.premise.split(". ");
@@ -155,9 +157,10 @@ function WorldLive({ config, world, lobby, record, retired }: { config: AppConfi
               ? "Every tree is a transaction from the seat whose turn it is. The hillside checks the turn, the mound and the packet, and works out the weather."
               : "Every step is a transaction signed by the right wallet. Rooms check each move against the assigned wallet and floor."}</p>
           <p className="journey-links">
-            <a className="text-link" href={`/how-to-play?world=${encodeURIComponent(world.id)}#steps`}>How {world.name} is played →</a>
+            <button className="text-link" type="button" aria-haspopup="dialog" onClick={() => setTeaching(true)}>How {world.name} is played</button>
             <a className="text-link" href={packageLink(config, lobby)} target="_blank" rel="noreferrer">{world.name} on gnoweb ↗</a>
           </p>
+          {teaching && <HowToPlayModal world={world} onClose={() => setTeaching(false)} />}
         </section>
 
         {!retired && <OpenSeatsList config={config} worldId={world.id} lobby={lobby} openWorld={duel || world.kind === "orchard"} />}

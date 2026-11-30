@@ -4,11 +4,11 @@ import { useCatalog } from "../chain/catalog";
 import type { AppConfig } from "../config";
 import { NodeBanner } from "../ui/NodeBanner";
 import { useScore } from "../sound/sound";
+import { FloorRules, WorldSteps } from "../ui/HowToPlay";
 import { SigningSheet } from "../ui/SigningSheet";
 import { TopBar } from "../ui/Chrome";
 import { useAccount } from "../wallet/account";
 import { dismissTx, usePending } from "../wallet/watch";
-import { clueArtFor } from "../worlds/context";
 import { presentationFor } from "../worlds/registry";
 import { SampleFloor } from "./SampleFloor";
 
@@ -25,8 +25,6 @@ export function HowToPlayPage({ config }: { config: AppConfig }) {
   });
   const [worldId, setWorldId] = useState(() => new URLSearchParams(window.location.search).get("world") ?? "");
   const world = teaching.find((item) => item.id === worldId) ?? teaching[0];
-  const Art = world ? clueArtFor(world) : null;
-  const Teach = world?.teach;
 
   useEffect(() => { document.title = "How to play · Relay Worlds"; }, []);
 
@@ -71,29 +69,12 @@ export function HowToPlayPage({ config }: { config: AppConfig }) {
               ))}
             </div>
           )}
-          {world && (
-            <>
-              <ol className="step-list">
-                {world.rooms.map((room, index) => (
-                  <li key={room.key}><span>{index + 1}</span> <b>{room.title}</b> <small>{room.who}</small></li>
-                ))}
-              </ol>
-              {Teach ? <Teach /> : <div className="split-figure">
-                {Art && <Art colors={["amber", "teal", "rose", "slate"]} />}
-                <p className="half-note">Your partner has the legend. Read them the colours.</p>
-                <p className="half-note">Your partner has the colours. Tell them each letter.</p>
-              </div>}
-              <p>You sign, the page waits, and the next room appears only when a read shows the change. A refusal leaves the run where it was.</p>
-            </>
-          )}
+          {world && <WorldSteps world={world} />}
         </section>
 
-        {!Teach && <section id="floors" className="prose-section">
+        {!world?.teach && <section id="floors" className="prose-section">
           <h2>Floors</h2>
-          <Epigraph line={platformEpigraphs.floors} />
-          <p>A run is a descent of floors. Each floor is a code room and then a switch room, and the seats swap on the next floor. After the last floor, either of you opens the finale and the guest room reads the win.</p>
-          <p>The tier is chosen when the run is created. The gentlest tier can show the whole clue. The others keep each half on one screen.</p>
-          <p>A wrong word or order is recorded. Tries and hints are limited on the stricter tiers, and a hint adds to the score. Between floors you can bank what you have cleared, or keep going. A run ends when the tries run out, the floor's block budget runs out, or both keys are lost.</p>
+          <FloorRules />
         </section>}
 
         <section id="gnoweb" className="prose-section">

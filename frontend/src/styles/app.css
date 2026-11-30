@@ -322,6 +322,19 @@ a:hover { color: var(--ink); }
 .signing-sheet:not([open]) { display: none; }
 .transaction-status { position: fixed; z-index: 25; bottom: 12px; right: 12px; }
 .signing-sheet { margin: auto; max-height: calc(100% - 32px); color: var(--ink); width: min(440px, calc(100% - 32px)); display: grid; gap: 10px; padding: 26px 28px 22px; border-radius: var(--radius-l); background: var(--surface); border: 1px solid var(--frame-dim); box-shadow: 0 40px 90px -30px black, inset 0 1px 0 color-mix(in srgb, white 6%, transparent); }
+.howto-modal { margin: auto; padding: 0; width: min(640px, calc(100% - 32px)); max-height: min(760px, calc(100% - 32px)); flex-direction: column; color: var(--ink); text-align: left; border-radius: var(--radius-l); background: var(--surface); border: 1px solid var(--frame-dim); box-shadow: 0 40px 90px -30px black, inset 0 1px 0 color-mix(in srgb, white 6%, transparent); }
+.howto-modal[open] { display: flex; }
+.howto-modal::backdrop { background: rgb(0 0 0 / 60%); backdrop-filter: blur(3px); }
+html:has(.howto-modal[open]) { overflow: hidden; }
+.howto-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 22px 28px 14px; border-bottom: 1px solid var(--line); }
+.howto-body { display: grid; align-content: start; gap: 12px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 28px 24px; font-size: 15px; line-height: 1.55; }
+.howto-body p { margin: 0; }
+.howto-body h3 { margin: 10px 0 0; font: 400 24px/1.2 var(--font-display); }
+.howto-body .epigraph { margin: 0; }
+@media (max-width: 640px) {
+  .howto-head { padding: 18px 18px 12px; }
+  .howto-body { padding: 14px 18px 20px; }
+}
 .sheet-title { margin: 0; font: 400 32px/1.1 var(--font-display); }
 .signing-sheet p { margin: 0; color: var(--smoke); }
 .sheet-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-top: 6px; }
