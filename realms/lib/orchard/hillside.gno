@@ -60,7 +60,7 @@ func Version() string {
 
 // Generate draws a hillside from the run's seed. It retries with a counter until
 // every mound has a footpath, at least four mounds are by the stream, and every
-// season's weather reaches at least two mounds.
+// season's weather mostly reaches mounds no earlier weather of its kind reached.
 func Generate(seed []byte, tierID string) Hillside {
 	spec := boundsOf(tierID)
 	for counter := 0; counter < tries; counter++ {
@@ -150,6 +150,10 @@ func construct(seed []byte, counter int, spec bounds) (Hillside, bool) {
 	}
 	used := map[int]int{}
 	offset := map[int]int{Frost: r.pull(len(frostPlaces)), Flood: r.pull(len(floodPlaces)), Drought: r.pull(len(droughtPlaces))}
+	// Every weather reaches at least two mounds, and at least half its mounds, that no
+	// earlier weather of its kind reached. A flood or a drought does not count a mound
+	// an earlier drought has dried, since neither does anything there.
+	struck := map[int]map[int]bool{Frost: {}, Flood: {}, Drought: {}}
 	h.Weather = []Weather{{Kind: Fair}}
 	for _, kind := range kinds {
 		if kind == Fair {
@@ -157,11 +161,22 @@ func construct(seed []byte, counter int, spec bounds) (Hillside, bool) {
 			continue
 		}
 		var hits []int
-		for attempt := 0; attempt < 8 && len(hits) < 2; attempt++ {
+		ok := false
+		for attempt := 0; attempt < zoneTries && !ok; attempt++ {
 			hits = zone(h, kind, &r)
+			fresh := 0
+			for _, i := range hits {
+				if !struck[kind][i] && (kind == Frost || !struck[Drought][i]) {
+					fresh++
+				}
+			}
+			ok = fresh >= 2 && fresh*2 >= len(hits)
 		}
-		if len(hits) < 2 {
+		if !ok {
 			return Hillside{}, false
+		}
+		for _, i := range hits {
+			struck[kind][i] = true
 		}
 		names := placesOf(kind)
 		h.Weather = append(h.Weather, Weather{Kind: kind, Place: names[(offset[kind]+used[kind])%len(names)], Hits: hits})

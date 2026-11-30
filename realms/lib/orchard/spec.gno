@@ -7,7 +7,7 @@ import (
 )
 
 // GeneratorVersion is mixed into Version. Raise it when the hillside picker or a rule changes.
-const GeneratorVersion = 1
+const GeneratorVersion = 2
 
 // Trees, and 0 for an empty mound.
 const (
@@ -34,6 +34,8 @@ const (
 	// Hand is how many seed packets each player holds.
 	Hand = 3
 	tries = 16
+	// zoneTries is how many places one season's weather may try before the hillside is redrawn.
+	zoneTries = 16
 )
 
 type bounds struct {

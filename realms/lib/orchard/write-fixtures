@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Writes fixtures.txt from the Gno rules and prints its SHA-256 for fixtureDigest in orchard_test.gno.
+# The player app's port (frontend/src/orchard/) is tested against this file.
+#   GNO=/path/to/gno GNOROOT=/path/to/gno-v1.8.0-rc.1 realms/lib/orchard/write-fixtures
+set -euo pipefail
+: "${GNO:=gno}"
+: "${GNOROOT:?Set GNOROOT to the gno v1.8.0-rc.1 source checkout that matches GNO}"
+export GNOROOT
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+cd "$here/../.."
+# The digest test fails until fixtureDigest is updated, so its exit status is ignored here.
+"$GNO" test -v -run TestFixtures_matchTheDigest ./lib/orchard 2>&1 | grep -E '^(hill|plant|strike)\|' > "$here/fixtures.txt.new" || true
+[[ -s "$here/fixtures.txt.new" ]] || { rm -f "$here/fixtures.txt.new"; echo "The Gno test wrote no fixture lines." >&2; exit 1; }
+mv "$here/fixtures.txt.new" "$here/fixtures.txt"
+echo "wrote $(grep -c '^hill|' "$here/fixtures.txt") plays to realms/lib/orchard/fixtures.txt"
+echo "fixtureDigest = $(sha256sum "$here/fixtures.txt" | cut -d' ' -f1)"
