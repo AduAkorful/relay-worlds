@@ -254,6 +254,10 @@ a:hover { color: var(--ink); }
 @container shell (max-width: 560px) {
   .topbar { padding: 10px 12px; gap: 8px; }
   .topbar-tools { gap: 6px; }
+  /* A run's bar can be too narrow for one row: the tools then drop to a second one. */
+  .topbar { flex-wrap: wrap; }
+  .icon-button { flex: none; }
+  .topbar-run span, .wallet-chip { white-space: nowrap; }
   .brand span { display: none; }
   .world-chip { padding: 6px; }
   .world-chip > span { display: none; }
@@ -603,15 +607,14 @@ abbr.mono { text-decoration: none; cursor: help; }
 .sound-wrap { position: relative; }
 .sound-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: min(280px, calc(100vw - 24px)); display: grid; gap: 12px; padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); }
 .sound-row { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 10px; font: 500 13px/1.2 var(--font-ui); color: var(--ink); }
-.sound-row--switch { grid-template-columns: 1fr auto; }
 .sound-row input[type="range"] { width: 100%; accent-color: var(--frame); }
-.sound-row input[type="range"]:disabled { opacity: .45; }
-.sound-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--frame); }
 .sound-note { margin: 0; font-size: 12px; line-height: 1.45; color: var(--smoke); }
 .sound-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 16px 0; padding: 10px 14px; border-radius: var(--radius-m); border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 14px; }
 .sound-offer svg { color: var(--frame); flex: none; }
 .sound-offer span { flex: 1 1 160px; }
 @media (max-width: 640px) {
-  /* The speaker sits mid-bar on a phone, so the panel spans the screen instead of hanging from it. */
-  .sound-panel { position: fixed; left: 12px; right: 12px; top: 64px; width: auto; }
+  /* The settings button sits mid-bar on a phone, so the panel spans the screen under the bar instead of hanging from it. */
+  .topbar { position: relative; }
+  .sound-wrap { position: static; }
+  .sound-panel { left: 12px; right: 12px; top: calc(100% + 8px); width: auto; }
 }

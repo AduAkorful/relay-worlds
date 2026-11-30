@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { SoundButton } from "./SoundPanel";
+import { SoundButton, SoundSettingsButton } from "./SoundPanel";
 import { Baton, useWorld } from "../worlds/context";
 import { PlayerName } from "./PlayerName";
 
@@ -64,6 +64,7 @@ export function TopBar({ seat, runId, inWorld = false, showBaton = true, childre
         <a className="topbar-link" href="/how-to-play" aria-current={window.location.pathname === "/how-to-play" ? "page" : undefined}>How to play</a>
         {children}
         <SoundButton />
+        <SoundSettingsButton />
         <WalletChip seat={seat} wallet={wallet} onConnect={onConnect} onDisconnect={onDisconnect} />
       </div>
     </header>

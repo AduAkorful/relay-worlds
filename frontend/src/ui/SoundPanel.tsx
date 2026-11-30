@@ -1,5 +1,5 @@
-// The top bar's sound control: on and off, and the music and effects levels. And the one-time offer to play with
-// sound, which a browser needs anyway: audio can only start from the player's own tap.
+// The top bar's sound controls: a speaker for on and off, and a settings button with the music and effects
+// levels. And the one-time offer to play with sound, which a browser needs anyway: audio can only start from the player's own tap.
 import { useEffect, useRef, useState } from "react";
 import { declineSound, setEffectsVolume, setMusicVolume, setSoundEnabled, useSoundSettings } from "../sound/sound";
 
@@ -14,7 +14,29 @@ function SpeakerIcon({ on }: { on: boolean }) {
   );
 }
 
+function SlidersIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 7h16M4 17h16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="9" cy="7" r="2.8" fill="currentColor" />
+      <circle cx="15" cy="17" r="2.8" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** The speaker turns sound on and off. It opens nothing. */
 export function SoundButton() {
+  const sound = useSoundSettings();
+  const label = sound.on ? "Turn sound off" : "Turn sound on";
+  return (
+    <button type="button" className="icon-button" aria-label={label} title={label} onClick={() => setSoundEnabled(!sound.on)}>
+      <SpeakerIcon on={sound.on} />
+    </button>
+  );
+}
+
+/** The music and effects levels, behind their own button. They can be set while sound is off. */
+export function SoundSettingsButton() {
   const sound = useSoundSettings();
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -31,26 +53,22 @@ export function SoundButton() {
     };
   }, [open]);
 
-  const label = sound.on ? "Sound is on. Sound settings" : "Sound is off. Sound settings";
   return (
     <div className="sound-wrap" ref={wrap}>
-      <button type="button" className="icon-button" aria-label={label} title={label} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((value) => !value)}>
-        <SpeakerIcon on={sound.on} />
+      <button type="button" className="icon-button" aria-label="Volume settings" title="Volume settings" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((value) => !value)}>
+        <SlidersIcon />
       </button>
       {open && (
-        <div className="sound-panel" role="dialog" aria-label="Sound">
-          <label className="sound-row sound-row--switch">
-            <span>Sound</span>
-            <input type="checkbox" role="switch" checked={sound.on} onChange={(event) => setSoundEnabled(event.target.checked)} />
-          </label>
+        <div className="sound-panel" role="dialog" aria-label="Volume settings">
           <label className="sound-row">
             <span>Music</span>
-            <input type="range" min={0} max={100} step={5} value={Math.round(sound.music * 100)} disabled={!sound.on} aria-valuetext={`${Math.round(sound.music * 100)}%`} onChange={(event) => setMusicVolume(Number(event.target.value) / 100)} />
+            <input type="range" min={0} max={100} step={5} value={Math.round(sound.music * 100)} aria-valuetext={`${Math.round(sound.music * 100)}%`} onChange={(event) => setMusicVolume(Number(event.target.value) / 100)} />
           </label>
           <label className="sound-row">
             <span>Effects</span>
-            <input type="range" min={0} max={100} step={5} value={Math.round(sound.effects * 100)} disabled={!sound.on} aria-valuetext={`${Math.round(sound.effects * 100)}%`} onChange={(event) => setEffectsVolume(Number(event.target.value) / 100)} />
+            <input type="range" min={0} max={100} step={5} value={Math.round(sound.effects * 100)} aria-valuetext={`${Math.round(sound.effects * 100)}%`} onChange={(event) => setEffectsVolume(Number(event.target.value) / 100)} />
           </label>
+          {!sound.on && <p className="sound-note" role="status">Sound is off. Use the speaker button to turn it on.</p>}
           <p className="sound-note">Music and sounds are made in code for Relay Worlds. A partner's move rings a bell even when this tab is in the background.</p>
         </div>
       )}
