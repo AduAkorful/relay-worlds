@@ -1,7 +1,7 @@
 import type { AppConfig } from "../config";
 import { isPackagePath } from "../config";
 import { canonicalRunId, queryString } from "../gno";
-import { readCount } from "./progress";
+import { isRecord, readCount } from "./json";
 
 export type DuelMove = { uci: string; san: string; captured: string };
 
@@ -55,11 +55,6 @@ export function parseDuelBoard(json: string): DuelBoard {
   return { fen, turn: value.turn, seat: value.seat, check: value.check, moves, clock, drawOffer: value.drawOffer, result };
 }
 
-/** The seat that plays white is always Player A. */
-export function colourOf(seat: "a" | "b"): "white" | "black" {
-  return seat === "a" ? "white" : "black";
-}
-
 export async function readDuelBoard(config: AppConfig, hall: string, runId: string, signal?: AbortSignal): Promise<DuelBoard> {
   if (!isPackagePath(hall) || !canonicalRunId(runId)) throw new Error("That board cannot be read.");
   return parseDuelBoard(await queryString(config, `${hall}.Board(${runId})`, signal));
@@ -109,8 +104,4 @@ function validFen(fen: string): boolean {
     if (files !== 8) return false;
   }
   return /^[wb]$/.test(parts[1]!) && /^(-|K?Q?k?q?)$/.test(parts[2]!) && parts[2] !== "" && /^(-|[a-h][36])$/.test(parts[3]!) && /^\d+$/.test(parts[4]!) && /^[1-9]\d*$/.test(parts[5]!);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

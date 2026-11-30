@@ -1,8 +1,7 @@
 import type { AppConfig } from "../config";
 import { isPackagePath } from "../config";
 import { canonicalRunId, canonicalWorldId, isAccountAddress, queryString } from "../gno";
-
-export type RunRow = { id: string };
+import { isRecord } from "./json";
 
 export type ListedRun = {
   id: string;
@@ -13,13 +12,6 @@ export type ListedRun = {
   accepted: boolean;
   created: number;
 };
-
-/** The newest run in `RunsOf`. An empty list means the create has not landed yet. */
-export function newestRun(json: string): RunRow | null {
-  const rows = parseRunList(json);
-  if (rows.length === 0) return null;
-  return { id: runId(rows[0]?.id) };
-}
 
 /** One wallet's runs, newest first, as the Lobby writes them. */
 export function parseRuns(json: string): ListedRun[] {
@@ -61,14 +53,6 @@ function quoted(address: string): string {
   return `"${address}"`;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-export async function newestRunOf(config: AppConfig, lobby: string, address: string, signal?: AbortSignal): Promise<RunRow | null> {
-  if (!isPackagePath(lobby) || !isAccountAddress(address)) throw new Error("That run list cannot be read.");
-  return newestRun(await queryString(config, `${lobby}.RunsOf(address(${quoted(address)}), 0, 1)`, signal));
-}
 
 export async function readRuns(config: AppConfig, lobby: string, address: string, signal?: AbortSignal, incoming = false, offset = 0): Promise<ListedRun[]> {
   if (!isPackagePath(lobby) || !isAccountAddress(address)) throw new Error("That run list cannot be read.");

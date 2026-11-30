@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseTiers } from "../chain/tiers";
 import { createdRunId, decodeTx, realmSentence, rpcHash } from "../chain/tx";
 import { parseBoard } from "../chain/board";
-import { newestRun, parseRuns } from "../chain/runs";
+import { parseRuns } from "../chain/runs";
 import { isAccountAddress } from "../gno";
 import { floorAnchor, hexOf } from "../keys/anchor";
 import { callMessage, classify, readAccount } from "./adena";
@@ -91,12 +91,6 @@ describe("tiers, runs, and the anchor", () => {
     const rows = parseTiers('[{"id":"gentle","floors":3,"splitDefault":true,"splitLocked":false},{"id":"standard","floors":5,"splitDefault":true,"splitLocked":true}]');
     expect(rows.map((row) => row.id)).toEqual(["gentle", "standard"]);
     expect(rows[1].splitLocked).toBe(true);
-  });
-
-  it("takes the newest run id", () => {
-    expect(newestRun("[]")).toBeNull();
-    expect(newestRun('[{"id":"21","tier":"gentle"}]')?.id).toBe("21");
-    expect(newestRun('[{"id":21}]')?.id).toBe("21");
   });
 
   it("reads a wallet's runs and a tier board", () => {

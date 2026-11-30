@@ -1,24 +1,6 @@
 import type { AppConfig } from "./config";
 import { isPackagePath } from "./config";
 
-export type RunStage = "unknown" | "invitation" | "signal" | "switches" | "vault" | "bonus" | "complete";
-
-export type RunProgress = {
-  exists: boolean;
-  playerA: string;
-  playerB: string;
-  accepted: boolean;
-  signalComplete: boolean;
-  switchesComplete: boolean;
-  vaultWon: boolean;
-  bonusEntered: boolean;
-  stage: RunStage;
-  puzzleAvailable: boolean;
-  sequence: string;
-  legend: string;
-  switchOrder: string;
-};
-
 const maxInt64 = 9223372036854775807n;
 
 /** Run IDs are positive canonical decimal int64 values, as the realms require. */
@@ -63,44 +45,11 @@ function decodeBase64(value: string): Uint8Array {
   return Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
 }
 
-function decodeAminoBoolean(value: AminoValue): boolean {
-  if (value.T?.["@type"] !== "/gno.PrimitiveType" || value.T.value !== "4") {
-    throw new Error("Run Hub returned an unexpected boolean value.");
-  }
-  if (!value.N) return false;
-  const bytes = decodeBase64(value.N);
-  if (bytes.length !== 8) throw new Error("Run Hub returned an invalid boolean encoding.");
-  return bytes[0] !== 0;
-}
-
 function decodeAminoString(value: AminoValue): string {
   if (value.T?.value !== "16" || value.V?.["@type"] !== "/gno.StringValue" || typeof value.V.value !== "string") {
     throw new Error("Run Hub returned an unexpected string value.");
   }
   return value.V.value;
-}
-
-export function decodeProgress(values: unknown): RunProgress {
-  if (!Array.isArray(values) || values.length !== 13) throw new Error("Run Hub returned an unexpected progress result.");
-  const typed = values as AminoValue[];
-  const stage = decodeAminoString(typed[8]) as RunStage;
-  const validStages: RunStage[] = ["unknown", "invitation", "signal", "switches", "vault", "bonus", "complete"];
-  if (!validStages.includes(stage)) throw new Error("Run Hub returned an unknown stage.");
-  return {
-    exists: decodeAminoBoolean(typed[0]),
-    playerA: decodeAminoString(typed[1]),
-    playerB: decodeAminoString(typed[2]),
-    accepted: decodeAminoBoolean(typed[3]),
-    signalComplete: decodeAminoBoolean(typed[4]),
-    switchesComplete: decodeAminoBoolean(typed[5]),
-    vaultWon: decodeAminoBoolean(typed[6]),
-    bonusEntered: decodeAminoBoolean(typed[7]),
-    stage,
-    puzzleAvailable: decodeAminoBoolean(typed[9]),
-    sequence: decodeAminoString(typed[10]),
-    legend: decodeAminoString(typed[11]),
-    switchOrder: decodeAminoString(typed[12]),
-  };
 }
 
 export async function rpcCall(rpcUrl: string, id: string, method: string, params: unknown, signal?: AbortSignal): Promise<RpcResponse> {
@@ -117,7 +66,7 @@ export async function rpcCall(rpcUrl: string, id: string, method: string, params
 }
 
 /** One vm/qeval_json read. `data` is the base64 expression, matching the Gno JSON query. */
-export async function queryEval(config: AppConfig, expression: string, signal?: AbortSignal): Promise<unknown> {
+async function queryEval(config: AppConfig, expression: string, signal?: AbortSignal): Promise<unknown> {
   const data = bytesToBase64(new TextEncoder().encode(expression));
   const rpc = await rpcCall(config.rpcUrl, "relay-worlds-query", "abci_query", { path: "vm/qeval_json", data, prove: false }, signal);
   const query = rpc.result?.response?.ResponseBase;
@@ -172,13 +121,6 @@ export function decodeStatus(rpc: { result?: RpcResponse["result"] }): ChainStat
 export async function getStatus(rpcUrl: string, signal?: AbortSignal): Promise<ChainStatus> {
   const rpc = await rpcCall(rpcUrl, "relay-worlds-status", "status", {}, signal);
   return decodeStatus(rpc);
-}
-
-export async function getRunProgress(config: AppConfig, packagePath: string, runId: string, signal?: AbortSignal): Promise<RunProgress> {
-  if (!isPackagePath(packagePath)) throw new Error("Run Hub path is not a package path.");
-  if (!canonicalRunId(runId)) throw new Error("Run IDs are positive whole numbers.");
-  const results = await queryEval(config, `${packagePath}.GetProgress(${runId})`, signal);
-  return decodeProgress(results);
 }
 
 export function transactionLink(config: AppConfig, packagePath: string, functionName: string, args: Record<string, string>): string {

@@ -11,9 +11,9 @@ import type { SessionKey } from "./key";
 
 /** A Duel move measured 33.7–47.5M gas. This leaves room for a mate check on a full board. */
 export const MOVE_GAS = 80_000_000;
-/** The plan 28 cap: enough fees for 120 moves at the price when the key is made. */
+/** A key's spend cap: enough fees for 120 moves at the gas price when the key is made. */
 export const CAP_MOVES = 120;
-/** How long a key lasts, from plan 28 §4. */
+/** How long a key lasts: six hours, long enough for several games. */
 export const SESSION_SECONDS = 6 * 60 * 60;
 /** Fees are paid at twice the block gas price, so a rise between the read and the block does not refuse a move. */
 const PRICE_MARGIN = 2n;

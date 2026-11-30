@@ -1,5 +1,5 @@
-// The bytes a session-signed Duel move is made of. Ported from scripts/duel-session-spike/session.js,
-// which landed moves on gnodev and through the operator's Adena (plan 27 §6a).
+// The bytes a session-signed Duel move is made of. Ported from the session-key spike, whose
+// moves landed on gnodev and through the operator's Adena.
 //
 // The chain side (pinned gno v1.8.0-rc.1):
 //   - MsgCreateSession (/auth.m_create_session) is signed once by the main wallet, through Adena.
@@ -90,11 +90,6 @@ export function bech32Valid(text: string): boolean {
 /** tm2: a secp256k1 address is RIPEMD-160 of SHA-256 of the compressed public key. */
 export function addressOf(pub: Uint8Array): string {
   return bech32("g", ripemd160(sha256(pub)));
-}
-
-/** The key as the chain prints it in amino JSON. */
-export function pubKeyJSON(pub: Uint8Array): { "@type": string; value: string } {
-  return { "@type": KEY_TYPE, value: b64(pub) };
 }
 
 /** tm2 verifies SHA-256 of the payload as a 64-byte r||s with low S. noble hashes the message itself. */

@@ -74,17 +74,6 @@ export function registerMotion() {
   registered = true;
 }
 
-/** What each motion becomes when the person asks for less */
-export const REDUCED: { motion: string; becomes: string }[] = [
-  { motion: "Seats, rooms and cards arriving", becomes: "Appear in place (150 ms fade)" },
-  { motion: "The lantern playing the signal", becomes: "All panes lit at once" },
-  { motion: "The handoff flight", becomes: "The flame cross-fades from one seat to the other" },
-  { motion: "Seals striking", becomes: "Seal shown" },
-  { motion: "The vault opening", becomes: "The open vault, at rest; no rotating rays" },
-  { motion: "Flame flicker and breathing", becomes: "A still flame" },
-  { motion: "Pending and chain-status pulses", becomes: "Unchanged (they're information, not decoration)" },
-];
-
 // ——— Helpers used by scenes. Each adds `from` motion to a timeline, ending on the markup's own state. ———
 
 type Tl = gsap.core.Timeline;
@@ -92,10 +81,6 @@ type Pos = gsap.Position;
 
 export function arrive(tl: Tl, targets: gsap.TweenTarget, at: Pos, vars: gsap.TweenVars = {}) {
   tl.from(targets, { opacity: 0, y: 14, duration: D.arrive, ease: E("arrive"), stagger: S.row, ...vars }, at);
-}
-
-export function fadeIn(tl: Tl, targets: gsap.TweenTarget, at: Pos, duration: number = D.move) {
-  tl.fromTo(targets, { opacity: 0 }, { opacity: 1, duration, ease: E("settle") }, at);
 }
 
 export function strike(tl: Tl, targets: gsap.TweenTarget, at: Pos) {

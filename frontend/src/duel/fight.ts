@@ -8,7 +8,7 @@
 //   rook    fortress: blows glance off its stone, finishes with a ram that throws
 //   queen   dancer: spins clear, finishes with a sweeping spin
 //   king    heavy: blocks with the mace, finishes with an overhead blow
-// Plan 28 §4: a plain move takes about 0.4 s and a capture about 1.6 s, because the next
+// A plain move takes about 0.4 s and a capture about 1.6 s, because the next
 // player's clock is already running. The board stays usable while a fight plays.
 
 import type { PieceKind } from "./pieces";

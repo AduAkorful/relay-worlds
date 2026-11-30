@@ -33,25 +33,6 @@ function holderAnchor(world: World, index: number): string {
   return `node-${index}`;
 }
 
-/** The run was just created: the same arrival as playEnter, then the token flies to Player B. */
-export function playCreated(root: HTMLElement): Tl {
-  registerMotion();
-  const q = query(root);
-  const tl = gsap.timeline();
-  if (reducedMotion()) {
-    tl.from(q(".room"), { opacity: 0, duration: D.quick });
-    return tl;
-  }
-  arrive(tl, q(".seat-card"), 0);
-  arrive(tl, q(".track-room"), 0.1, { stagger: S.field, y: 8 });
-  tl.from(q(".room"), { opacity: 0, y: 12, duration: D.arrive, ease: E("arrive") }, 0.15);
-  const end = anchor(q, root, "flame-b");
-  const flyer = q("[data-fly]")[0] ?? null;
-  if (end) flyFlame(tl, flyer, { x: Math.max(24, end.x - 220), y: Math.max(24, end.y - 80) }, end, 0.35, 80);
-  kindle(tl, q(`${holderFlames}, .invite-light .baton`), 0.35 + D.handoff);
-  return tl;
-}
-
 export function playEnter(root: HTMLElement): Tl {
   registerMotion();
   const q = query(root);

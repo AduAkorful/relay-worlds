@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseStandingOf, parseStandings } from "./board";
-import { colourOf, parseDuelBoard } from "./duel";
+import { parseDuelBoard } from "./duel";
 import { parseProgress, presentRun, runTab } from "./progress";
 import { parseResult, resultLine } from "./record";
 import { duelPaths, roomPaths } from "./rooms";
@@ -55,7 +55,6 @@ describe("the Duel's board read", () => {
     expect(read.moves.map((move) => move.san)).toEqual(["e4", "e5"]);
     expect(read.clock.closes).toBe(1700000170);
     expect(read.result).toBeNull();
-    expect(colourOf("b")).toBe("black");
   });
 
   it("reads a finished game", () => {
