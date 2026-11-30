@@ -1,0 +1,42 @@
+name: Pinned gno toolchain
+description: Installs the pinned gno release binaries, checked against the release checksums, and the matching source checkout as GNOROOT.
+
+inputs:
+  tools:
+    description: Space-separated release binaries to install (gno, gnodev, gnokey).
+    default: gno
+
+runs:
+  using: composite
+  steps:
+    - name: Install the pinned gno toolchain
+      shell: bash
+      env:
+        TOOLS: ${{ inputs.tools }}
+        GNO_VERSION: v1.8.0-rc.1
+        # Commit that the v1.8.0-rc.1 tag points to.
+        GNO_COMMIT: fc79041f4cd1a7b3ed4b316dc5ac14162eb78730
+      run: |
+        set -euo pipefail
+        dir="$RUNNER_TEMP/gno"
+        mkdir -p "$dir"
+        # From the release CHECKSUMS.txt, linux_amd64.
+        declare -A sums=(
+          [gno]=3bd1ba8771eee682d3cb82b079c5bc464345efbfcbf85cbd0d3e8b0e10659c4c
+          [gnodev]=9c84301475adf5aaf6b58b5c45ea1a3b0b879e2dd39d9dbb4b88dcb076916b09
+          [gnokey]=cd66b953213e3f7a1c8d62282769aa94bddc6cceb98ddf35c87e3d5e398b57b2
+        )
+        for tool in $TOOLS; do
+          sum=${sums[$tool]:?"no pinned checksum for $tool"}
+          curl -fsSL -o "$dir/$tool" "https://github.com/gnolang/gno/releases/download/$GNO_VERSION/${tool}_linux_amd64"
+          echo "$sum  $dir/$tool" | sha256sum -c -
+          chmod +x "$dir/$tool"
+        done
+        git clone --quiet --depth 1 --branch "$GNO_VERSION" https://github.com/gnolang/gno.git "$dir/root"
+        test "$(git -C "$dir/root" rev-parse HEAD)" = "$GNO_COMMIT"
+        {
+          echo "GNO=$dir/gno"
+          echo "GNODEV=$dir/gnodev"
+          echo "GNOKEY=$dir/gnokey"
+          echo "GNOROOT=$dir/root"
+        } >> "$GITHUB_ENV"
