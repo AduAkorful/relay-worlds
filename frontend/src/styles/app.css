@@ -530,18 +530,6 @@ abbr.mono { text-decoration: none; cursor: help; }
 .title-sections h2 { margin: 8px 0 8px; font: 400 26px/1.15 var(--font-display); }
 .title-sections p { margin: 0; color: var(--smoke); font-size: 15px; max-width: 34ch; }
 
-/* Printer's inks for the illustration only. Worlds never read these. */
-.split-art { --ink-a: #c8452c; --ink-b: #d9a33a; --ink-c: #3f6fa8; --ink-d: #5f8a63;
-  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; align-items: stretch; margin: 18px 0 0; }
-.split-screen { display: grid; gap: 10px; align-content: start; padding: 12px; border-radius: var(--radius-s); background: var(--inset); border: 1px solid var(--line); min-width: 0; }
-.split-screen small { font: 500 10px/1 var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--smoke); }
-.split-panes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
-.split-panes i { aspect-ratio: 3 / 4; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); }
-.split-key { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, auto); justify-content: start; gap: 6px 14px; font: 400 18px/1 var(--font-display); color: var(--ink); }
-.split-key li { display: flex; gap: 6px; align-items: center; }
-.split-key i { width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); }
-.split-seam { width: 1px; background: repeating-linear-gradient(180deg, var(--frame-dim) 0 4px, transparent 4px 8px); }
-
 .relay-mark.is-lit .relay-half--a { animation: seal-half-a 900ms var(--ease-settle, cubic-bezier(.2,.8,.2,1)) both; }
 .relay-mark.is-lit .relay-half--b { animation: seal-half-b 900ms var(--ease-settle, cubic-bezier(.2,.8,.2,1)) both; }
 .relay-mark.is-lit .relay-flame { transform-box: fill-box; transform-origin: 50% 100%; animation: seal-catch 700ms 650ms cubic-bezier(.3,1.4,.5,1) both, seal-breathe 3.2s 1.6s ease-in-out infinite; }
@@ -564,8 +552,6 @@ abbr.mono { text-decoration: none; cursor: help; }
   .title-actions { flex-direction: column; align-items: stretch; width: 100%; }
   .title-actions > * { display: flex; justify-content: center; text-align: center; }
   .title-kicker { letter-spacing: .1em; font-size: 10px; }
-  .split-art { grid-template-columns: 1fr; }
-  .split-seam { width: auto; height: 1px; background: repeating-linear-gradient(90deg, var(--frame-dim) 0 4px, transparent 4px 8px); }
 }
 .sample-floor > .flame-button, .sample-floor .action-buttons .flame-button { justify-self: start; }
 

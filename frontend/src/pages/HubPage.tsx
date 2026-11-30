@@ -103,9 +103,8 @@ export function HubPage({ config }: { config: AppConfig }) {
           </article>
           <article>
             <span className="title-num">§2</span>
-            <h2>Each of you sees half</h2>
-            <p>One screen holds the colours, the other holds the key. Read your half aloud, and your partner acts on it.</p>
-            <SplitIllustration />
+            <h2>Play your two parts</h2>
+            <p>Each world is its own game for two, with its own rules. What one of you does shapes what the other can do next.</p>
           </article>
           <article>
             <span className="title-num">§3</span>
@@ -196,28 +195,5 @@ function WorldEnter({ entry, world, chapter }: { entry: DirectoryWorld; world: W
       <ol className="world-rooms">{world.rooms.map((room) => <li key={room.key}>{room.title}</li>)}</ol>
       <a className="flame-button" href={`/w/${world.id}`}><span>Enter {name}</span></a>
     </WorldScope>
-  );
-}
-
-/**
- * A wordless picture of the split clue in printer's inks. It is an illustration of the idea,
- * not a world's palette and not a floor: the letters spell what each player does with their half.
- */
-function SplitIllustration() {
-  const inks = ["var(--ink-a)", "var(--ink-b)", "var(--ink-c)", "var(--ink-d)"];
-  // The key is listed out of order, so neither half spells the word alone.
-  const key: Array<[string, string]> = [["var(--ink-c)", "A"], ["var(--ink-a)", "R"], ["var(--ink-d)", "D"], ["var(--ink-b)", "E"]];
-  return (
-    <figure className="split-art" aria-label="Illustration: Player A sees four coloured panes, Player B sees which letter each colour means.">
-      <div className="split-screen">
-        <small>Player A sees</small>
-        <div className="split-panes">{inks.map((ink) => <i key={ink} style={{ background: ink }} />)}</div>
-      </div>
-      <span className="split-seam" aria-hidden="true" />
-      <div className="split-screen">
-        <small>Player B sees</small>
-        <ul className="split-key">{key.map(([ink, letter]) => <li key={ink}><i style={{ background: ink }} />{letter}</li>)}</ul>
-      </div>
-    </figure>
   );
 }
