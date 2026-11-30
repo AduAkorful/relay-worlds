@@ -1,5 +1,5 @@
 // A port of realms/lib/duel/rules.gno. It must give the same legal moves and move text,
-// which duel.test.ts checks against realms/lib/duel/fixtures.txt.
+// which tests/duel/rules.test.ts checks against realms/lib/duel/fixtures.txt.
 //
 // The page uses it only to mark the squares a piece can reach, to offer promotion when it
 // applies, and to refuse to sign a move the hall would refuse. It never ends a game:

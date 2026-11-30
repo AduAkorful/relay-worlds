@@ -129,4 +129,5 @@ Buttons open the realm's prefilled `$help` form. A split Lantern run's moves nee
 | `frontend/src/worlds/` | Each world's presentation module and the registry |
 | `frontend/src/pages/`, `ui/` | Routes, and the shell's shared components |
 | `frontend/src/sound/` | The score's player, its mix table, which music each page plays, and the generated manifest |
+| `frontend/tests/` | The Vitest suites, in folders that mirror `src/` |
 | `frontend/sound-src/` | The synthesizer that writes the score and effects (`score.mjs`), and the audition sketches |
