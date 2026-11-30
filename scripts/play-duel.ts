@@ -9,11 +9,13 @@ import type { AppConfig } from "../frontend/src/config.ts";
 import { parseStandings } from "../frontend/src/chain/board.ts";
 import { readDuelBoard, type DuelBoard } from "../frontend/src/chain/duel.ts";
 import { createdRunId, decodeTx } from "../frontend/src/chain/tx.ts";
+import { parseSeatRows } from "../frontend/src/chain/seats.ts";
 import { apply, checkMove, fromFen, legalMoves, toFen, uciOf } from "../frontend/src/duel/rules.ts";
 import { capFor, feeFor, MOVE_GAS, readGasPrice, readSessionAccount, sendWithSession, sessionState, SESSION_SECONDS } from "../frontend/src/session/chain.ts";
 import { pubKeyBech32 } from "../frontend/src/session/codec.ts";
 import { newSessionKey, type SessionKey } from "../frontend/src/session/key.ts";
 import { getStatus } from "../frontend/src/gno.ts";
+import { parseNames } from "../frontend/src/chain/names.ts";
 
 const rpc = required("RPC");
 const remote = required("REMOTE");
@@ -135,6 +137,24 @@ pass(gentle.length === 2 && gentle.every((row) => row.points === 1 && row.draws 
 
 const spent = { a: await readSessionAccount(config, playerA, keys.a.address), b: await readSessionAccount(config, playerB, keys.b.address) };
 const price = await readGasPrice(config);
+// Open seats: a public seat is listed, and Player B takes it from the list.
+const posted = gk("player-a", lobby, "PostSeat", ["gentle", "false", "0", "", ""]);
+const seatId = posted.out.match(/\((\d+) int64\)/)?.[1] ?? "";
+pass(parseSeatRows(await queryString(`${lobby}.OpenSeats(0, 50)`)).some((row) => row.id === seatId), "A public seat is listed in OpenSeats.", seatId);
+const ownSeat = gk("player-a", lobby, "TakeSeat", [seatId, "", "", ""], { allowFail: true });
+pass(!ownSeat.ok && ownSeat.out.includes("Player A cannot take seat B."), "Player A cannot take their own seat.");
+gk("player-b", lobby, "TakeSeat", [seatId, "", "", ""]);
+const seated = JSON.parse(await queryString(`${hub}.Progress(${seatId})`)) as { stage: string; seats: { b: string } };
+pass(seated.stage === "duel" && seated.seats.b === playerB, "Player B took the open seat and the hall opened.", seated.stage);
+pass(!parseSeatRows(await queryString(`${lobby}.OpenSeats(0, 50)`)).some((row) => row.id === seatId), "A taken seat leaves the list.");
+
+// Player names: both wallets were named on their first game, distinctly, and the Lobby's page shows them.
+const named = parseNames(await queryString(`gno.land/r/${publisher}/relay_worlds/names/v1.NamesOf("${playerA},${playerB}")`));
+const nameA = named.get(playerA) ?? "", nameB = named.get(playerB) ?? "";
+pass(!!nameA && !!nameB && nameA !== nameB, `Both players have distinct names: ${nameA} and ${nameB}.`);
+const lobbyPage = await queryString(`${lobby}.Render("${mate.id}")`);
+pass(lobbyPage.includes(`[${nameA}](/u/${playerA})`) && lobbyPage.includes(`[${nameB}](/u/${playerB})`), "The Lobby's run page shows both names.");
+
 const report = {
   chainId: "dev",
   rpc,
@@ -189,7 +209,7 @@ async function register(seat: Seat): Promise<SessionKey> {
     "-allow-paths", `vm/exec:${hall}`, "-spend-limit", capFor(price), "-spend-period", "86400",
     names[seat]], "session create");
   if (!out.ok) throw new Error(`${names[seat]} could not register a session key.\n${out.out.slice(-1200)}`);
-  const state = await sessionState(config, mains[seat], key, hall);
+  const state = await sessionState(config, mains[seat], key, { paths: [hall], gas: MOVE_GAS });
   pass(state.state === "ready", `${names[seat]}'s session key is ready for the hall only.`, state.state);
   return key;
 }

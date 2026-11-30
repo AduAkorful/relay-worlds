@@ -4,8 +4,16 @@ import { spawnSync } from "node:child_process";
 import { generateKeyPairSync, diffieHellman } from "node:crypto";
 
 import { createdRunId, decodeTx } from "../frontend/src/chain/tx.ts";
+import { makeSeatCode, parseSeatRow, parseSeatRows, seatHash } from "../frontend/src/chain/seats.ts";
 import { floorAnchor, floorKey, hexOf } from "../frontend/src/keys/anchor.ts";
 import { floorSeed, generateCode, generateOrder, openKey } from "../frontend/src/lantern/generate.ts";
+import type { AppConfig } from "../frontend/src/config.ts";
+import { getStatus } from "../frontend/src/gno.ts";
+import { capFor, LIGHT_MOVE_GAS, readGasPrice, readSessionAccount, sendWithSession, sessionState, SESSION_SECONDS } from "../frontend/src/session/chain.ts";
+import { pubKeyBech32 } from "../frontend/src/session/codec.ts";
+import { newSessionKey, type SessionKey } from "../frontend/src/session/key.ts";
+import { lanternScope } from "../frontend/src/session/scope.ts";
+import { parseNames } from "../frontend/src/chain/names.ts";
 
 const rpc = required("RPC");
 const remote = required("REMOTE");
@@ -64,6 +72,9 @@ const gentleSplit = await finish("gentle", true);
 const gentleOpen = await finish("gentle", false);
 const standardBank = await bankOne();
 const standardFail = await failStandard();
+const seatRuns = await openSeats();
+const sessionRun = await sessionKeys();
+const playerNames = await checkNames();
 
 const gentleBoard = JSON.parse(await queryString(`${record}.LeaderboardMode("gentle", true, 0, 10)`)) as { runID: number; rank: number }[];
 const openBoard = JSON.parse(await queryString(`${record}.LeaderboardMode("gentle", false, 0, 10)`)) as { runID: number; rank: number }[];
@@ -103,7 +114,10 @@ const report = {
     gentleOpen,
     standardBank,
     standardFail,
+    seatRuns,
+    sessionRun,
   },
+  playerNames,
   boards: { gentle: gentleBoard, open: openBoard, standard: standardBoard, hard: hardBoard },
   refusal: {
     sentence: "Invite a valid wallet different from your own.",
@@ -164,6 +178,128 @@ async function failStandard() {
   const board = await queryString(`${record}.LeaderboardMode("standard", true, 0, 10)`);
   assert(!board.includes(`"runID":${id}`), "The failed run is on the board.");
   return { id, outcome: result.outcome, misses: result.misses, ranked: result.ranked, hash: ended.hash };
+}
+
+// Open seats: a coded split seat taken from its link, and a public seat withdrawn.
+async function openSeats() {
+  const code = makeSeatCode();
+  const posted = call(seatName("a"), lobby, "PostSeat", ["gentle", "true", "0", pair.pubA, await seatHash(code)]);
+  const id = Number(posted.out.match(/\((\d+) int64\)/)?.[1] ?? "");
+  assert(Number.isInteger(id) && id > 0, `PostSeat did not return an id.\n${posted.out.slice(-800)}`);
+  const receipt = await fetch(rpc, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: "receipt", method: "tx", params: { hash: posted.hash } }),
+  });
+  const decoded = decodeTx(await receipt.json());
+  assert(decoded.state === "confirmed" && createdRunId(decoded.events, lobby, seats.a, "") === String(id),
+    "The signed PostSeat receipt identifies the open seat.");
+  const before = parseSeatRow(JSON.parse(await queryString(`${lobby}.Run(${id})`)));
+  assert(before.seatOpen && before.coded && !before.accepted, "The coded seat reads as open and coded.");
+  assert(!parseSeatRows(await queryString(`${lobby}.OpenSeats(0, 50)`)).some((row) => row.id === String(id)), "A coded seat is not listed publicly.");
+  const anchor = hexOf(await floorAnchor(pair.secret, BigInt(id), tiers.gentle.floors));
+  const wrong = call(seatName("b"), lobby, "TakeSeat", [String(id), makeSeatCode(), pair.pubB, anchor], { allowFail: true });
+  assert(!wrong.ok && wrong.out.includes("That seat code does not match."), "A wrong seat code is refused.");
+  const own = call(seatName("a"), lobby, "TakeSeat", [String(id), code, pair.pubB, anchor], { allowFail: true });
+  assert(!own.ok && own.out.includes("Player A cannot take seat B."), "Player A cannot take seat B.");
+  call(seatName("b"), lobby, "TakeSeat", [String(id), code, pair.pubB, anchor]);
+  const taken = JSON.parse(await queryString(`${hub}.Progress(${id})`)) as { stage: string; floor: number; seats: { b: string } };
+  assert(taken.stage === "code" && taken.floor === 1 && taken.seats.b === seats.b, "The taken seat opens floor 1 for Player B.");
+  await playFloor(id, "gentle", true, 1);
+  const played = await readProgress(id);
+  assert(played.floor === 2, `The open-seat run did not reach floor 2 (stage ${played.stage}).`);
+
+  const publicSeat = call(seatName("a"), lobby, "PostSeat", ["gentle", "false", "0", "", ""]);
+  const publicId = Number(publicSeat.out.match(/\((\d+) int64\)/)?.[1] ?? "");
+  assert(parseSeatRows(await queryString(`${lobby}.OpenSeats(0, 50)`)).some((row) => row.id === String(publicId)), "A public seat is listed.");
+  call(seatName("a"), lobby, "WithdrawRun", [String(publicId)]);
+  assert(!parseSeatRows(await queryString(`${lobby}.OpenSeats(0, 50)`)).some((row) => row.id === String(publicId)), "A withdrawn seat is not listed.");
+  const late = call(seatName("b"), lobby, "TakeSeat", [String(publicId), "", "", ""], { allowFail: true });
+  assert(!late.ok && late.out.includes("Player A withdrew this run."), "A withdrawn seat cannot be taken.");
+  return { coded: { id, floor: played.floor }, withdrawn: { id: publicId, refusal: late.hash } };
+}
+
+// Session keys: one approval per wallet for the signal room, the switch room and the vault,
+// with the app's own scope, cap and signer. Every move of a Standard floor, a hint, the bank
+// and the vault then go through with no wallet. The Lobby and the guest room stay out of reach.
+async function sessionKeys() {
+  const scope = lanternScope({ signal, switches, vault });
+  const config: AppConfig = { rpcUrl: rpc, chainId: "dev", gnowebUrl: process.env.GNOWEB ?? "", directoryPath: directory };
+  const keys = { a: await registerKey(config, "a", scope), b: await registerKey(config, "b", scope) };
+  const id = await openRun("standard", true);
+  const sent: { name: string; height: string }[] = [];
+  const keyed = async (seat: Seat, pkg: string, func: string, args: string[]) => {
+    const result = await sendWithSession(config, seats[seat], keys[seat], pkg, func, args, scope.gas);
+    if (!result.ok) throw new Error(`${seatName(seat)} ${func} with the session key was refused: ${result.message}`);
+    sent.push({ name: `${seatName(seat)} ${func}`, height: result.height });
+    process.stderr.write(`ok ${seatName(seat)} ${func} (session key, height ${result.height})\n`);
+  };
+
+  const lobbyTry = await sendWithSession(config, seats.a, keys.a, lobby, "WithdrawRun", [String(id)], scope.gas);
+  assert(!lobbyTry.ok && lobbyTry.message === "The session key is not allowed to do that.", "A Lantern session key cannot call the Lobby.");
+  const guestTry = await sendWithSession(config, seats.a, keys.a, bonus, "Enter", [lobby, String(id)], scope.gas);
+  assert(!guestTry.ok && guestTry.message === "The session key is not allowed to do that.", "A Lantern session key cannot enter a guest room.");
+  const forged = await sendWithSession(config, seats.b, keys.a, signal, "Hint", [String(id), "1"], scope.gas);
+  assert(!forged.ok && forged.message === "This session key is not registered for this wallet.", "One player's key cannot sign for the other.");
+
+  const one = await floorMaterial(id, "standard", true, 1);
+  const word = await codeFor(id, "standard", true, 1);
+  const missed = await sendWithSession(config, seats.a, keys.a, signal, "Solve", [String(id), "1", "NOPE", one.hex], scope.gas);
+  assert(missed.ok, `A wrong word sent with the key lands as a miss (${missed.ok ? "" : missed.message}).`);
+  assert((await readProgress(id)).floors?.[0]?.missCode === 1, "The keyed miss is recorded.");
+  await keyed("a", signal, "Solve", [String(id), "1", word.word, one.hex]);
+  const order = (await generateOrder(one.seed, word.word, tiers.standard.switches[0] ?? 0)).join(" ");
+  await keyed("b", switches, "SetSwitches", [String(id), "1", order, one.hex]);
+  await keyed("b", signal, "Hint", [String(id), "2"]);
+  await keyed("a", vault, "Bank", [String(id)]);
+  await keyed("b", vault, "Bank", [String(id)]);
+  await keyed("a", vault, "OpenVault", [String(id)]);
+
+  const result = await readResult(id);
+  const progress = await readProgress(id);
+  assert(result.outcome === "banked" && result.banked === 1, `The keyed run banked floor 1 (${result.outcome}, ${result.banked}).`);
+  assert(progress.stage === "guest" || progress.stage === "complete", `The keyed run reached the door (${progress.stage}).`);
+  const spent = { a: await readSessionAccount(config, seats.a, keys.a.address), b: await readSessionAccount(config, seats.b, keys.b.address) };
+  assert(spent.a && spent.a.spendUsed > 0n && spent.b && spent.b.spendUsed > 0n, "Fees count against each key's cap.");
+  return {
+    id, outcome: result.outcome, banked: result.banked, moves: sent,
+    allowPaths: scope.paths, gasPerMove: scope.gas,
+    spent: { a: String(spent.a?.spendUsed ?? 0n), b: String(spent.b?.spendUsed ?? 0n) },
+  };
+}
+
+/** Registers a key for the seat's wallet with the scope, cap and expiry the app asks Adena for. */
+async function registerKey(config: AppConfig, seat: Seat, scope: { paths: string[]; gas: number }): Promise<SessionKey> {
+  const key = newSessionKey();
+  const price = await readGasPrice(config);
+  const status = await getStatus(rpc);
+  const expires = Math.floor(Date.parse(status.time) / 1000) + SESSION_SECONDS;
+  const result = spawnSync(gnokey, ["maketx", "session", "create",
+    "-home", keyHome, "-insecure-password-stdin", "-remote", remote, "-chainid", "dev", "-broadcast",
+    "-gas-wanted", "10000000", "-gas-fee", "1000000ugnot",
+    "-pubkey", pubKeyBech32(key.pub), "-expires-at", String(expires),
+    ...scope.paths.flatMap((path) => ["-allow-paths", `vm/exec:${path}`]),
+    "-spend-limit", capFor(price), "-spend-period", "86400",
+    seatName(seat)], { input: `${password}\n`, encoding: "utf8" });
+  const out = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+  if (result.status !== 0 || !out.includes("OK!")) throw new Error(`${seatName(seat)} could not register a session key.\n${out.slice(-1200)}`);
+  const state = await sessionState(config, seats[seat], key, scope);
+  assert(state.state === "ready", `${seatName(seat)}'s session key is ready for the rooms and the vault (${state.state}).`);
+  process.stderr.write(`ok ${seatName(seat)} session key for ${scope.paths.length} realms\n`);
+  return key;
+}
+
+// Player names: the Lobby gave both wallets a random name on their first run. The names are
+// distinct, read back in one NamesOf, and shown on the Lobby's gnoweb page for the run.
+async function checkNames() {
+  const names = parseNames(await queryString(`gno.land/r/${publisher}/relay_worlds/names/v1.NamesOf("${seats.a},${seats.b}")`));
+  const a = names.get(seats.a) ?? "";
+  const b = names.get(seats.b) ?? "";
+  assert(a && b && a !== b, `Both players have distinct names (${a}, ${b}).`);
+  const page = await queryString(`${lobby}.Render("${gentleSplit.id}")`);
+  assert(page.includes(`[${a}](/u/${seats.a})`) && page.includes(`[${b}](/u/${seats.b})`), "The Lobby's run page shows both names.");
+  process.stderr.write(`ok names ${a} and ${b}\n`);
+  return { a, b };
 }
 
 async function openRun(tier: TierName, split: boolean) {
@@ -235,7 +371,7 @@ async function readResult(id: number): Promise<{ outcome: string; ranked: boolea
   return JSON.parse(await queryString(`${record}.Result("${lobby}", ${id})`));
 }
 
-async function readProgress(id: number): Promise<{ stage: string; floor: number; failed: string }> {
+async function readProgress(id: number): Promise<{ stage: string; floor: number; failed: string; floors?: { missCode?: number }[] }> {
   return JSON.parse(await queryString(`${hub}.Progress(${id})`));
 }
 

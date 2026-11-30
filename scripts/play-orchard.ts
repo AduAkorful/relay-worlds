@@ -11,8 +11,15 @@ import { parseProgress } from "../frontend/src/chain/progress.ts";
 import { parseResult } from "../frontend/src/chain/record.ts";
 import { parseTiers } from "../frontend/src/chain/tiers.ts";
 import { createdRunId, decodeTx } from "../frontend/src/chain/tx.ts";
+import { parseSeatRows } from "../frontend/src/chain/seats.ts";
 import { preview, yields, type Preview } from "../frontend/src/orchard/rules.ts";
 import { harvestLine, orchardRowLine } from "../frontend/src/orchard/words.ts";
+import { getStatus } from "../frontend/src/gno.ts";
+import { parseNames } from "../frontend/src/chain/names.ts";
+import { capFor, readGasPrice, readSessionAccount, sendWithSession, sessionState, SESSION_SECONDS } from "../frontend/src/session/chain.ts";
+import { pubKeyBech32 } from "../frontend/src/session/codec.ts";
+import { newSessionKey, type SessionKey } from "../frontend/src/session/key.ts";
+import { orchardScope } from "../frontend/src/session/scope.ts";
 
 const rpc = required("RPC");
 const remote = required("REMOTE");
@@ -113,7 +120,74 @@ const failed = parseResult(await queryString(`${record}.Result("${lobby}", ${har
 pass(failed.outcome === "failed" && !failed.ranked, `The record keeps the ended run off the board: ${harvestLine(failed)}`, JSON.stringify(failed));
 pass(parseBoard(await queryString(`${record}.LeaderboardMode("hard", false, 0, 20)`)).length === 0, "Hard's board is empty.");
 
-process.stdout.write(`${JSON.stringify({ chainId: "dev", rpc, publisher, playerA, playerB, runs: { gentle: { id: gentle, harvest: done.harvest, reports: done.reports }, hard: { id: hard, blocksTicked: ticked } }, checks, steps }, null, 2)}\n`);
+// Open seats: a public seat is listed, and Player B takes it from the list.
+const posted = gk("player-a", lobby, "PostSeat", ["gentle", "false", "0", "", ""]);
+const seatId = posted.out.match(/\((\d+) int64\)/)?.[1] ?? "";
+pass(parseSeatRows(await queryString(`${lobby}.OpenSeats(0, 50)`)).some((row) => row.id === seatId), "A public seat is listed in OpenSeats.", seatId);
+const ownSeat = gk("player-a", lobby, "TakeSeat", [seatId, "", "", ""], { allowFail: true });
+pass(!ownSeat.ok && ownSeat.out.includes("Player A cannot take seat B."), "Player A cannot take their own seat.");
+gk("player-b", lobby, "TakeSeat", [seatId, "", "", ""]);
+const seated = JSON.parse(await queryString(`${hub}.Progress(${seatId})`)) as { stage: string; seats: { b: string } };
+pass(seated.stage === "orchard" && seated.seats.b === playerB, "Player B took the open seat and the hillside opened.", seated.stage);
+pass(!parseSeatRows(await queryString(`${lobby}.OpenSeats(0, 50)`)).some((row) => row.id === seatId), "A taken seat leaves the list.");
+
+// Session keys: one approval per wallet for the hillside and the door, with the app's scope,
+// cap and signer. A whole Gentle hillside and the harvest book then go through with no wallet.
+const scope = orchardScope({ hillside, vault });
+const mains: Record<Seat, string> = { a: playerA, b: playerB };
+const keys: Record<Seat, SessionKey> = { a: await registerKey("a"), b: await registerKey("b") };
+const keyedRun = await openRun("gentle");
+const lobbyTry = await sendWithSession(config, playerA, keys.a, lobby, "WithdrawRun", [keyedRun], scope.gas);
+pass(!lobbyTry.ok && lobbyTry.message === "The session key is not allowed to do that.", "An Orchard session key cannot call the Lobby.");
+const forged = await sendWithSession(config, playerB, keys.a, hillside, "Plant", [keyedRun, "0", "0"], scope.gas);
+pass(!forged.ok && forged.message === "This session key is not registered for this wallet.", "One player's key cannot plant for the other.");
+const keyedOutOfTurn = await sendWithSession(config, playerB, keys.b, hillside, "Plant", [keyedRun, "0", "0"], scope.gas);
+pass(!keyedOutOfTurn.ok && keyedOutOfTurn.message.includes("Player A plants now."), "A keyed planting out of turn gets the hillside's own refusal.", keyedOutOfTurn.ok ? "" : keyedOutOfTurn.message);
+for (let i = 0; i < 16; i++) await plantOnce(keyedRun, keys);
+const keyedDone = await readHillside(config, hillside, keyedRun);
+pass(keyedDone.turn === 16 && keyedDone.seat === "", "Sixteen plantings signed by session keys bring the harvest in.");
+await keyed("a", vault, "OpenVault", [keyedRun]);
+const keyedResult = parseResult(await queryString(`${record}.Result("${lobby}", ${keyedRun})`));
+pass(keyedResult.outcome === "finished" && keyedResult.points === keyedDone.harvest, `The keyed run's harvest is in the book: ${harvestLine(keyedResult)}`);
+const keyedGuest = await sendWithSession(config, playerA, keys.a, bonus, "Enter", [lobby, keyedRun], scope.gas);
+pass(!keyedGuest.ok && keyedGuest.message === "The session key is not allowed to do that.", "An Orchard session key cannot enter a guest room.");
+const keySpent = { a: await readSessionAccount(config, playerA, keys.a.address), b: await readSessionAccount(config, playerB, keys.b.address) };
+pass(!!keySpent.a && keySpent.a.spendUsed > 0n && !!keySpent.b && keySpent.b.spendUsed > 0n, "Fees count against each key's cap.");
+
+// Player names: both wallets were named on their first run, distinctly, and the Lobby's page shows them.
+const named = parseNames(await queryString(`gno.land/r/${publisher}/relay_worlds/names/v1.NamesOf("${playerA},${playerB}")`));
+const nameA = named.get(playerA) ?? "", nameB = named.get(playerB) ?? "";
+pass(!!nameA && !!nameB && nameA !== nameB, `Both players have distinct names: ${nameA} and ${nameB}.`);
+const lobbyPage = await queryString(`${lobby}.Render("${gentle}")`);
+pass(lobbyPage.includes(`[${nameA}](/u/${playerA})`) && lobbyPage.includes(`[${nameB}](/u/${playerB})`), "The Lobby's run page shows both names.");
+
+process.stdout.write(`${JSON.stringify({ chainId: "dev", rpc, publisher, playerA, playerB, runs: { gentle: { id: gentle, harvest: done.harvest, reports: done.reports }, hard: { id: hard, blocksTicked: ticked }, keyed: { id: keyedRun, harvest: keyedDone.harvest, allowPaths: scope.paths, gasPerMove: scope.gas, spent: { a: String(keySpent.a?.spendUsed ?? 0n), b: String(keySpent.b?.spendUsed ?? 0n) } } }, checks, steps }, null, 2)}\n`);
+
+/** Registers a key for the seat's wallet with the scope, cap and expiry the app asks Adena for. */
+async function registerKey(seat: Seat): Promise<SessionKey> {
+  const key = newSessionKey();
+  const price = await readGasPrice(config);
+  const status = await getStatus(rpc);
+  const expires = Math.floor(Date.parse(status.time) / 1000) + SESSION_SECONDS;
+  const result = spawnSync(gnokey, ["maketx", "session", "create",
+    "-home", keyHome, "-insecure-password-stdin", "-remote", remote, "-chainid", "dev", "-broadcast",
+    "-gas-wanted", "10000000", "-gas-fee", "1000000ugnot",
+    "-pubkey", pubKeyBech32(key.pub), "-expires-at", String(expires),
+    ...scope.paths.flatMap((path) => ["-allow-paths", `vm/exec:${path}`]),
+    "-spend-limit", capFor(price), "-spend-period", "86400",
+    names[seat]], { input: `${password}\n`, encoding: "utf8" });
+  const out = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+  if (result.status !== 0 || !out.includes("OK!")) throw new Error(`${names[seat]} could not register a session key.\n${out.slice(-1200)}`);
+  const state = await sessionState(config, mains[seat], key, scope);
+  pass(state.state === "ready", `${names[seat]}'s session key is ready for the hillside and the door.`, state.state);
+  return key;
+}
+
+async function keyed(seat: Seat, pkg: string, func: string, args: string[]) {
+  const sent = await sendWithSession(config, mains[seat], keys[seat], pkg, func, args, scope.gas);
+  if (!sent.ok) throw new Error(`${names[seat]} ${func} with the session key was refused: ${sent.message}`);
+  process.stderr.write(`ok ${names[seat]} ${func} ${args.join(" ")} (session key, height ${sent.height})\n`);
+}
 
 async function openRun(tier: string): Promise<string> {
   const created = gk("player-a", lobby, "CreateRun", [playerB, tier, "false", "0", ""]);
@@ -136,7 +210,7 @@ async function openRun(tier: string): Promise<string> {
  * The seat to plant picks the packet and mound the port says leaves the most harvest after this
  * season's weather, signs it, and checks the read against the port. Returns the mound.
  */
-async function plantOnce(id: string): Promise<number> {
+async function plantOnce(id: string, withKeys?: Record<Seat, SessionKey>): Promise<number> {
   const before = await readHillside(config, hillside, id);
   const seat = before.seat;
   if (seat !== "a" && seat !== "b") throw new Error(`Run ${id} has no seat to plant.`);
@@ -149,8 +223,12 @@ async function plantOnce(id: string): Promise<number> {
   }));
   const pick = best as { packet: number; mound: number; tree: Tree; look: Preview; score: number } | null;
   if (!pick) throw new Error(`Run ${id}: no free mound.`);
-  const sent = gk(names[seat], hillside, "Plant", [id, String(pick.packet), String(pick.mound)]);
-  const gain = Number(sent.out.match(/\("(?:planted|harvested)" string\)\s*\((-?\d+) int\)/)?.[1] ?? NaN);
+  let gain = pick.look.planted - pick.look.before;
+  if (withKeys) await keyed(seat, hillside, "Plant", [id, String(pick.packet), String(pick.mound)]);
+  else {
+    const sent = gk(names[seat], hillside, "Plant", [id, String(pick.packet), String(pick.mound)]);
+    gain = Number(sent.out.match(/\("(?:planted|harvested)" string\)\s*\((-?\d+) int\)/)?.[1] ?? NaN);
+  }
   const next = await readHillside(config, hillside, id);
   same(next.turn, before.turn + 1, `run ${id} turn`);
   same(next.mounds[pick.mound]!.tree, pick.tree, `run ${id} mound ${pick.mound}`);
