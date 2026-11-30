@@ -98,6 +98,8 @@ function WorldLive({ config, world, lobby, record, retired }: { config: AppConfi
             <Epigraph line={world.epigraph} />
             {duel ? (
               <p className="hero-lede">{world.tagline} Every move is a transaction, and the chain keeps the clock.</p>
+            ) : world.kind === "orchard" ? (
+              <p className="hero-lede">{world.tagline} Every tree is a transaction, and the chain counts the harvest.</p>
             ) : (
               <>
                 <p className="hero-lede">{world.tagline} Each of you holds the {world.batonNoun} for your own room, and the chain confirms every handoff.</p>
@@ -143,12 +145,14 @@ function WorldLive({ config, world, lobby, record, retired }: { config: AppConfi
           </ol>
           <p className="journey-note">{duel
             ? "Every move is a transaction from the seat whose turn it is. The hall checks it against the rules and the clock."
-            : "Every step is a transaction signed by the right wallet. Rooms check each move against the assigned wallet and floor."}</p>
+            : world.kind === "orchard"
+              ? "Every tree is a transaction from the seat whose turn it is. The hillside checks the turn, the mound and the packet, and works out the weather."
+              : "Every step is a transaction signed by the right wallet. Rooms check each move against the assigned wallet and floor."}</p>
         </section>
 
         {duel
           ? <DuelStandings config={config} lobby={lobby} record={record} you={account.wallet.kind === "connected" ? account.wallet.address : ""} />
-          : <Leaderboard config={config} worldId={world.id} lobby={lobby} record={record} />}
+          : <Leaderboard config={config} worldId={world.id} lobby={lobby} record={record} harvest={world.kind === "orchard"} />}
         <GuestShelf config={config} worldId={world.id} rooms={guests} />
       </main>
       <footer className="site-footer"><span>Relay Worlds</span><span>Built on Gno.land</span></footer>
