@@ -24,7 +24,7 @@ describe("frontend source bounds", () => {
       if (/g1[a-z0-9]{6,}/.test(text)) problems.push(`${rel} contains an address`);
       const withoutHelpLinks = text.replaceAll("https://adena.app/", "").replaceAll("https://docs.gno.land/users/third-party-wallets/", "");
       if (/https?:\/\//.test(withoutHelpLinks)) problems.push(`${rel} contains a URL`);
-      if (/from ["'](?!\.|@fontsource|@noble\/(curves|hashes)\/|gsap|react)/.test(text)) problems.push(`${rel} imports outside this app`);
+      if (/from ["'](?!\.|@fontsource|@noble\/(curves|hashes)\/|gsap|qrcode-generator["']|react)/.test(text)) problems.push(`${rel} imports outside this app`);
       if (/from ["'][^"']*(prototype|\/realms)/.test(text)) problems.push(`${rel} imports the prototype or the realms`);
     }
     expect(problems).toEqual([]);

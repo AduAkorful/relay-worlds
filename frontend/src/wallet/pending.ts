@@ -11,6 +11,8 @@ export type PendingTx = {
   target: string;
   address: string;
   invited?: string;
+  /** A coded open seat's code, kept so the confirmed run can show its invite link. */
+  seatCode?: string;
   runId: string;
   since: number;
 };

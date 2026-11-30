@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { AppConfig } from "../config";
 import { healthBlockMs } from "../chain/health";
 import { createdRunId, readTx, eventValue } from "../chain/tx";
+import { rememberSeatCode } from "../chain/seats";
 import { clearPending, loadPending, pendingKey, savePending, type PendingTx } from "./pending";
 import type { TxSheet } from "../ui/SigningSheet";
 
@@ -96,8 +97,9 @@ async function step(config: AppConfig, entry: PendingTx): Promise<void> {
   }
   if (entry.kind === "create") {
     const id = createdRunId(outcome.events, entry.target, entry.address, entry.invited ?? "");
+    if (id && entry.seatCode) rememberSeatCode(config, entry.target, id, entry.seatCode);
     publish(entry, id
-      ? { stage: "confirmed", title: "Invitation ready", detail: `Run ${id} was created.`, link: [`/w/${entry.worldId}/run/${id}`, "Open invitation"] }
+      ? { stage: "confirmed", title: "Invitation ready", detail: `Run ${id} was created.`, link: [`/w/${entry.worldId}/run/${id}${entry.seatCode ? `#seat=${entry.seatCode}` : ""}`, "Open invitation"] }
       : { stage: "confirmed", title: "Transaction recorded", detail: "The invitation could not be identified from its receipt.", link: ["/runs", "Open My runs"] });
     return;
   }

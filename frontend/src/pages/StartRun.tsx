@@ -4,6 +4,7 @@ import { isPackagePath } from "../config";
 import { isAccountAddress, transactionLink } from "../gno";
 import { clockLine, isOpenTier, orchardFacts, readTiers, type TierRow, tierLabel, tierSummary } from "../chain/tiers";
 import { makeFloorKey } from "../keys/floorKey";
+import { makeSeatCode, seatHash } from "../chain/seats";
 import { nodePauseHint } from "../chain/health";
 import { SigningSheet, type TxSheet } from "../ui/SigningSheet";
 import { useAccount } from "../wallet/account";
@@ -24,6 +25,8 @@ export function StartRun({ config, worldId, lobby, retired, nodeDown }: {
   const [tierId, setTierId] = useState("");
   const [split, setSplit] = useState(true);
   const [invited, setInvited] = useState("");
+  // Who takes seat B: a friend with the link, anyone who finds the open seat, or a wallet named here.
+  const [partner, setPartner] = useState<"link" | "anyone" | "named">("link");
   const [problem, setProblem] = useState("");
   const [local, setLocal] = useState<TxSheet | null>(null);
   const generation = useRef(0);
@@ -58,8 +61,9 @@ export function StartRun({ config, worldId, lobby, retired, nodeDown }: {
   async function prepare() {
     setProblem("");
     if (!tier || !isPackagePath(lobby)) return;
-    if (!isAccountAddress(invited)) { setProblem("Invite a valid wallet."); return; }
-    if (account.wallet.kind === "connected" && invited === account.wallet.address) {
+    const named = partner === "named";
+    if (named && !isAccountAddress(invited)) { setProblem("Invite a valid wallet."); return; }
+    if (named && account.wallet.kind === "connected" && invited === account.wallet.address) {
       setProblem("Invite a valid wallet different from your own.");
       return;
     }
@@ -73,33 +77,43 @@ export function StartRun({ config, worldId, lobby, retired, nodeDown }: {
     }
     const mine = ++generation.current;
     let pub = "";
+    let code = "";
+    let hash = "";
     try {
       if (splitRun) pub = (await makeFloorKey()).publicHex;
+      if (partner === "link") {
+        code = makeSeatCode();
+        hash = await seatHash(code);
+      }
     } catch (error) {
       setProblem(error instanceof Error ? error.message : "This browser can't keep a floor key.");
       return;
     }
     if (generation.current !== mine) return;
-    const args = { invited, tierID: tier.id, split: splitRun ? "true" : "false", stake: "0", pub };
-    const fallback = transactionLink(config, lobby, "CreateRun", args);
+    const action = named ? "CreateRun" : "PostSeat";
+    const args: Record<string, string> = named
+      ? { invited, tierID: tier.id, split: splitRun ? "true" : "false", stake: "0", pub }
+      : { tierID: tier.id, split: splitRun ? "true" : "false", stake: "0", pub, seatHash: hash };
+    const fallback = transactionLink(config, lobby, action, args);
+    const seatB: [string, string] = named ? ["Invited", invited] : ["Seat B", partner === "link" ? "A friend with your link" : "Anyone, listed on this page"];
     setLocal({
       stage: "confirm",
       title: "Sign the invitation",
       facts: clocked
-        ? [["Invited", invited], ["Tier", tierLabel(tier)], ["Clock", clockLine(tier)], ["You play", "Dawn, white, first"], ["Stake", "0"]]
+        ? [seatB, ["Tier", tierLabel(tier)], ["Clock", clockLine(tier)], ["You play", "Dawn, white, first"], ["Stake", "0"]]
         : hillside
-        ? [["Invited", invited], ["Tier", tierLabel(tier)], ...orchardFacts(tier, hillside, "a"), ["Stake", "0"]]
-        : [["Invited", invited], ["Tier", tierLabel(tier)], ["Clue", splitRun ? "Split" : "Open"], ["Stake", "0"]],
+        ? [seatB, ["Tier", tierLabel(tier)], ...orchardFacts(tier, hillside, "a"), ["Stake", "0"]]
+        : [seatB, ["Tier", tierLabel(tier)], ["Clue", splitRun ? "Split" : "Open"], ["Stake", "0"]],
       busy: false,
       fallback,
-      onSign: () => { void sign(mine, account.wallet.kind === "connected" ? account.wallet.address : "", args, fallback); },
+      onSign: () => { void sign(mine, account.wallet.kind === "connected" ? account.wallet.address : "", action, args, code, fallback); },
     });
   }
 
-  async function sign(mine: number, caller: string, args: Record<string, string>, fallback: string) {
+  async function sign(mine: number, caller: string, action: string, args: Record<string, string>, code: string, fallback: string) {
     if (generation.current !== mine || !caller) return;
     if (!canSign.current) { setLocal(null); return; }
-    if (hasOutstanding(config, caller, lobby, "", "CreateRun")) {
+    if (hasOutstanding(config, caller, lobby, "", action)) {
       setLocal(null);
       setProblem("An invitation is still awaiting confirmation. Check its transaction before sending another.");
       return;
@@ -109,14 +123,16 @@ export function StartRun({ config, worldId, lobby, retired, nodeDown }: {
     setLocal((current) => current?.stage === "confirm" ? { ...current, busy: true } : current);
     let result: Awaited<ReturnType<typeof sendCall>>;
     try {
-      result = await sendCall(client, config.chainId, caller, lobby, "CreateRun", [args.invited, args.tierID, args.split, args.stake, args.pub]);
+      result = await sendCall(client, config.chainId, caller, lobby, action, action === "CreateRun"
+        ? [args.invited, args.tierID, args.split, args.stake, args.pub]
+        : [args.tierID, args.split, args.stake, args.pub, args.seatHash]);
     } catch (error) {
       if (generation.current !== mine) return;
       setLocal({ stage: "failed", message: error instanceof Error ? error.message : "Adena could not sign.", fallback });
       return;
     }
     if (result.kind === "sent") {
-      remember(config, { hash: result.hash, kind: "create", action: "CreateRun", worldId, target: lobby, address: caller, invited: args.invited, runId: "" });
+      remember(config, { hash: result.hash, kind: "create", action, worldId, target: lobby, address: caller, invited: args.invited ?? "", runId: "", ...(code ? { seatCode: code } : {}) });
       if (generation.current === mine) setLocal(null);
       return;
     }
@@ -146,10 +162,23 @@ export function StartRun({ config, worldId, lobby, retired, nodeDown }: {
 
   return (
     <>
-      <label className="field">
+      <fieldset className="field partner-choice">
+        <legend>Who plays with you</legend>
+        <div className="segmented" role="radiogroup" aria-label="Who plays with you">
+          {([["link", "A friend, by link"], ["anyone", "Anyone"], ["named", "A wallet I name"]] as const).map(([value, label]) => (
+            <button key={value} type="button" role="radio" aria-checked={partner === value} onClick={() => { setPartner(value); setProblem(""); }}>{label}</button>
+          ))}
+        </div>
+        <small className="field-hint">{partner === "link"
+          ? "You get a link to send. The first wallet that opens it and accepts plays seat B."
+          : partner === "anyone"
+          ? "The seat is listed on this page. The first wallet that takes it plays with you."
+          : "Only the wallet you name can accept."}</small>
+      </fieldset>
+      {partner === "named" && <label className="field">
         <span>Invite</span>
         <input value={invited} autoComplete="off" spellCheck={false} aria-label="Invited wallet" onChange={(event) => { setInvited(event.target.value.trim()); setProblem(""); }} />
-      </label>
+      </label>}
       <label className="field">
         <span>Tier</span>
         <select aria-label="Tier" value={tierId} onChange={(event) => chooseTier(event.target.value)}>

@@ -51,7 +51,7 @@ export function SpectatorRoom({ config, world, worldId, runId, hub, lobby, recor
     return () => controller.abort();
   }, [config, lobby, progress.tier]);
   const lapse = useBankLapse(progress);
-  const viewer = address === progress.seats.a ? "a" : address === progress.seats.b ? "b" : "";
+  const viewer = !address ? "" : address === progress.seats.a ? "a" : address === progress.seats.b ? "b" : "";
   const title = progress.stage === "ended"
     ? world.finale.ended ? <>{world.finale.ended[0]}<em>{world.finale.ended[1]}</em></> : "The run ended"
     : progress.stage === "complete"
@@ -64,7 +64,7 @@ export function SpectatorRoom({ config, world, worldId, runId, hub, lobby, recor
   const showDoor = current === "finale" || current === "guest" || current === "complete";
   const budget = budgetLine(progress, height);
   const solved = progress.floors.some((floor) => floor.codeHeight > 0 || floor.sequenceHeight > 0);
-  const seat = address === progress.seats.a ? "a" : address === progress.seats.b ? "b" : "";
+  const seat = !address ? "" : address === progress.seats.a ? "a" : address === progress.seats.b ? "b" : "";
   const finished = progress.stage === "guest" || progress.stage === "complete";
   const rooms = useGuestRooms(config, finished ? worldId : "");
   const approved = (rooms ?? []).filter((room) => config.reviewedGuestPaths?.includes(room.path));
