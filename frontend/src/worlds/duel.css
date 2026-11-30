@@ -60,7 +60,7 @@
 
 
 /* The hall: the board tilted back like the playtest's floor, figures standing up off it. */
-.duel-hall { display: grid; gap: 18px; }
+.duel-hall { display: grid; gap: 18px; container: duel-hall / inline-size; }
 .duel-table { display: grid; grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); gap: 24px; align-items: start; }
 .duel-side { display: grid; gap: 12px; }
 .duel-board-col { position: relative; }
@@ -108,15 +108,26 @@
 .duel-clock.is-out b, .duel-clock.is-grace b { color: var(--rejected); }
 .duel-clock.is-over b { font: 400 24px/1.2 var(--font-display); }
 .duel-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.duel-moves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 12px; margin: 0; padding: 0; list-style: none; max-height: 220px; overflow: auto; font: 13px/1.6 var(--font-mono, monospace); }
+.duel-moves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 12px; margin: 0; padding: 0; list-style: none; font: 13px/1.6 var(--font-mono, monospace); }
 .duel-moves span { color: var(--smoke); }
 .duel-promote { position: absolute; left: 50%; top: 50%; translate: -50% -50%; z-index: 10; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--frame); box-shadow: 0 10px 30px var(--vignette); }
-.duel-chronicle { margin: 0; padding: 0 0 0 1.1em; color: var(--smoke); font-size: 14px; max-height: 160px; overflow: auto; }
-.duel-chronicle q { font-family: var(--font-display); font-style: italic; color: var(--ink); }
+/* The chronicle never scrolls by itself. It sits under the board in columns, and beside it when the hall is wide. */
+.duel-chronicle { grid-column: 1 / -1; min-width: 0; color: var(--smoke); font-size: 14px; line-height: 1.45; }
+.duel-chronicle h3 { margin: 0 0 6px; font: 500 11px/1.2 var(--font-mono); letter-spacing: .14em; text-transform: uppercase; }
+.duel-chronicle ul { margin: 0; padding: 0; list-style: none; columns: 2 280px; column-gap: 32px; }
+.duel-chronicle li { break-inside: avoid; padding: 7px 0; border-top: 1px solid var(--line); }
+.duel-chronicle q { font-family: var(--font-display); font-size: 16px; font-style: italic; color: var(--ink); }
+@container duel-hall (min-width: 1060px) {
+  .duel-table { grid-template-columns: 220px minmax(0, 1fr) 240px; }
+  .duel-chronicle { grid-column: auto; }
+  .duel-chronicle ul { columns: auto; }
+}
 
 @container shell (max-width: 860px) {
   .duel-table { grid-template-columns: 1fr; }
   .duel-board-col { order: -1; }
+  /* Last, after the clock and the moves, which join this grid below. */
+  .duel-chronicle { order: 1; }
   .duel-board-wrap { --tilt: 18deg; padding: 4% 0 0; }
   .duel-say span { max-width: 160px; font-size: 13px; }
   /* The clock stays in view under the board: the side column's items join the table's grid. */

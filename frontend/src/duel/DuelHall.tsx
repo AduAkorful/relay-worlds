@@ -519,12 +519,15 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
             </div>
           )}
         </div>
+        {chronicle.length > 0 && (
+          <section className="duel-chronicle" aria-label="Chronicle">
+            <h3>Chronicle</h3>
+            <ul>
+              {chronicle.map((item) => <li key={item.key} data-voice={item.voice}>{item.voice ? <q>{item.text}</q> : item.text}</li>)}
+            </ul>
+          </section>
+        )}
       </div>
-      {chronicle.length > 0 && (
-        <ul className="duel-chronicle" aria-label="Chronicle">
-          {chronicle.map((item) => <li key={item.key} data-voice={item.voice}>{item.voice ? <q>{item.text}</q> : item.text}</li>)}
-        </ul>
-      )}
       {paths && !practice && <p><a className="fallback-link" href={realmLink(config, paths.hall, run)}>The game on gnoweb</a></p>}
     </div>
   );
