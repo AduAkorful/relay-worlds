@@ -1,16 +1,31 @@
-import { PracticePage } from "./pages/PracticePage";
-import { useEffect, useMemo } from "react";
+import { lazy, Suspense, useEffect, useMemo } from "react";
 import { readConfig } from "./config";
 import { canonicalRunId, canonicalWorldId } from "./gno";
 import { useHealth } from "./chain/health";
 import { ChainMismatchPage, MisconfiguredPage, NotFoundPage } from "./pages/EdgePages";
-import { HowToPlayPage } from "./pages/HowToPlayPage";
 import { HubPage } from "./pages/HubPage";
-import { MyRunsPage } from "./pages/MyRunsPage";
-import { ReplayPage } from "./pages/ReplayPage";
-import { RunPage } from "./pages/RunPage";
 import { WorldPage } from "./pages/WorldPage";
 import { NamesProvider } from "./ui/PlayerName";
+
+// The hub and world pages load with the app. The game screens, practice, replay, My runs and How to play load
+// when first visited, and are fetched in the background once the first page is idle.
+const loadRun = () => import("./pages/RunPage");
+const loadPractice = () => import("./pages/PracticePage");
+const loadReplay = () => import("./pages/ReplayPage");
+const loadRuns = () => import("./pages/MyRunsPage");
+const loadHowTo = () => import("./pages/HowToPlayPage");
+const RunPage = lazy(() => loadRun().then((m) => ({ default: m.RunPage })));
+const PracticePage = lazy(() => loadPractice().then((m) => ({ default: m.PracticePage })));
+const ReplayPage = lazy(() => loadReplay().then((m) => ({ default: m.ReplayPage })));
+const MyRunsPage = lazy(() => loadRuns().then((m) => ({ default: m.MyRunsPage })));
+const HowToPlayPage = lazy(() => loadHowTo().then((m) => ({ default: m.HowToPlayPage })));
+
+function prefetchPages() {
+  const all = () => { for (const load of [loadRun, loadPractice, loadHowTo, loadRuns, loadReplay]) void load().catch(() => undefined); };
+  const idle = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+  if (idle) idle(all, { timeout: 4000 });
+  else window.setTimeout(all, 2000);
+}
 
 export function App() {
   const { config, missing } = useMemo(readConfig, []);
@@ -21,8 +36,16 @@ export function App() {
     if (theme === "night" || theme === "day") document.documentElement.setAttribute("data-theme", theme);
   }, []);
 
+  useEffect(prefetchPages, []);
+
   if (!config || missing.length > 0) return <MisconfiguredPage missing={missing} />;
-  return <NamesProvider config={config}><Routed config={config} path={path} /></NamesProvider>;
+  return (
+    <NamesProvider config={config}>
+      <Suspense fallback={null}>
+        <Routed config={config} path={path} />
+      </Suspense>
+    </NamesProvider>
+  );
 }
 
 function Routed({ config, path }: { config: NonNullable<ReturnType<typeof readConfig>["config"]>; path: string }) {
