@@ -5,6 +5,7 @@ import { useCatalog, useGuestRooms } from "../chain/catalog";
 import { useHealth } from "../chain/health";
 import type { FloorRecord, Progress } from "../chain/progress";
 import { presentRun, runTab } from "../chain/progress";
+import { harvestLine } from "../orchard/words";
 import { failureSentence, pairBestExpression, pairBestRun, resultLine, type RunResult } from "../chain/record";
 import { actingSeat } from "../chain/rooms";
 import { useRun } from "../chain/runStore";
@@ -25,6 +26,7 @@ import { dismissTx, usePending } from "../wallet/watch";
 import { AcceptRun } from "./AcceptRun";
 import type { GuestRoom } from "../chain/directory";
 import { DuelHall } from "./DuelHall";
+import { OrchardHillside } from "./OrchardHillside";
 import { PlayFloor } from "./PlayFloor";
 import { presentationFor } from "../worlds/registry";
 import type { World } from "../worlds/types";
@@ -60,7 +62,7 @@ export function RunPage({ config, worldId, runId }: { config: AppConfig; worldId
   useEffect(() => {
     if (!world || !readable || view.missing) return;
     const label = runId.padStart(3, "0");
-    const tab = progress ? runTab(progress, memberSeat, world.kind !== "duel") : "";
+    const tab = progress ? runTab(progress, memberSeat, !world.kind) : "";
     const signing = pending?.stage === "broadcast" || pending?.stage === "confirm"
       ? `… Confirming · Run ${label}`
       : pending?.stage === "rejected" || pending?.stage === "failed"
@@ -96,7 +98,7 @@ export function RunPage({ config, worldId, runId }: { config: AppConfig; worldId
       runId={runId}
       players={players}
       log={progress ? proofs(config, progress, entry.hub, entry.lobby, entry.record, railGuest) : []}
-      floorLine={world.kind === "duel" ? "" : presented?.floorLine}
+      floorLine={world.kind ? "" : presented?.floorLine}
       ended={progress?.stage === "ended"}
       railNote={noteText}
       wallet={wallet}
@@ -158,7 +160,7 @@ export function RunPage({ config, worldId, runId }: { config: AppConfig; worldId
           head={view.head}
           result={view.result}
           resultMissing={view.resultMissing}
-          resultText={view.result ? resultLine(view.result, world.kind === "duel" ? { a: "Dawn (Player A)", b: "Dusk (Player B)" } : undefined) : ""}
+          resultText={view.result ? world.kind === "orchard" ? harvestLine(view.result) : resultLine(view.result, world.kind === "duel" ? { a: "Dawn (Player A)", b: "Dusk (Player B)" } : undefined) : ""}
           sealed={presented.sealed}
           current={presented.current}
           height={health.height}
@@ -224,12 +226,14 @@ function SpectatorRoom({ config, world, worldId, runId, hub, lobby, record, prog
   const approved = (rooms ?? []).filter((room) => config.reviewedGuestPaths?.includes(room.path));
   const needsResult = progress.stage === "ended" && resultMissing;
   const isDuel = world.kind === "duel";
-  const playing = !isDuel && seat !== "" && (progress.stage === "code" || progress.stage === "sequence" || progress.stage === "finale" || finished || needsResult);
+  // A world with its own game screen (the Duel's hall, Orchard's hillside) draws its own room.
+  const isGame = !!world.kind;
+  const playing = !isGame && seat !== "" && (progress.stage === "code" || progress.stage === "sequence" || progress.stage === "finale" || finished || needsResult);
 
   return (
     <section className="room" aria-labelledby="room-title">
       <div className="room-header">
-        {!isDuel && progress.floors.length > 0 && <FloorLadder worldId={worldId} runId={runId} progress={progress} />}
+        {!isGame && progress.floors.length > 0 && <FloorLadder worldId={worldId} runId={runId} progress={progress} />}
         {room && <p className="room-kicker">Room {roomNumeral(roomIndex)} · {room.place}</p>}
         <h1 id="room-title" className="room-title">{title}</h1>
         <Epigraph className="epigraph--room" line={progress.stage === "ended" ? world.finale.endedEpigraph : finished ? world.finale.wonEpigraph : room?.epigraph} />
@@ -272,8 +276,23 @@ function SpectatorRoom({ config, world, worldId, runId, hub, lobby, record, prog
             guests={approved}
           />
         )}
-        {!isDuel && !playing && sealed && <p className="half-note">{replay || "Sealed until this floor is solved."}</p>}
-        {!isDuel && !playing && !sealed && (progress.stage === "code" || progress.stage === "sequence") && (
+        {world.kind === "orchard" && progress.stage !== "invitation" && (
+          <OrchardHillside
+            config={config}
+            worldId={worldId}
+            lobby={lobby}
+            progress={progress}
+            address={address}
+            nodeDown={nodeDown}
+            height={height}
+            onConnect={onConnect}
+            onSheet={onSheet}
+            guests={approved}
+            needsResult={needsResult}
+          />
+        )}
+        {!isGame && !playing && sealed && <p className="half-note">{replay || "Sealed until this floor is solved."}</p>}
+        {!isGame && !playing && !sealed && (progress.stage === "code" || progress.stage === "sequence") && (
           <ReplayText text={replay} />
         )}
         {playing && seat && (
@@ -301,11 +320,11 @@ function SpectatorRoom({ config, world, worldId, runId, hub, lobby, record, prog
             <ShareRun config={config} world={world} runId={runId} record={record} result={result} />
           </div>
         )}
-        {!isDuel && progress.stage === "finale" && replay && <p className="chain-text">{replay}</p>}
+        {!isGame && progress.stage === "finale" && replay && <p className="chain-text">{replay}</p>}
         {resultText && progress.stage === "ended" && <p className="room-line">{resultText}</p>}
       </div>
       <div className="room-header">
-        {!isDuel && (solved || head) && (
+        {!isGame && (solved || head) && (
           <ul className="run-log">
             {progress.floors.map((floor, index) => {
               const n = index + 1;
@@ -317,7 +336,7 @@ function SpectatorRoom({ config, world, worldId, runId, hub, lobby, record, prog
             {head && <li><a href={realmLink(config, lobby, runId)}>Chain head on the Lobby</a></li>}
           </ul>
         )}
-        {!isDuel && progress.floors.some(floorWasPlayed) && (
+        {!isGame && progress.floors.some(floorWasPlayed) && (
           <p className="replay-links">
             {progress.floors.map((floor, index) => {
               if (!floorWasPlayed(floor)) return null;
