@@ -22,11 +22,11 @@ Every floor room exports `Floors`, `Budget`, `Points` and `Winner`. The door, th
 
 ## Realms
 
-Shared libraries live at `gno.land/p/<publisher>/relay_worlds/{run,puzzle,tier,progress,board,orchard,duel}/v1`. Realm packages live at `gno.land/r/<publisher>/relay_worlds/...`.
+Shared libraries live at `gno.land/p/<publisher>/relay_worlds/{run,puzzle,tier,progress,board,page,orchard,duel}/v1`. Realm packages live at `gno.land/r/<publisher>/relay_worlds/...`.
 
 | Package | Owns | Reads |
 | --- | --- | --- |
-| `run`, `puzzle`, `tier`, `progress`, `board`, `orchard`, `duel` | Floor roles, the puzzle generator, the tier table, the progress document, pair ranking, the Orchard hillside and rules, the Duel's chess rules and clock | |
+| `run`, `puzzle`, `tier`, `progress`, `board`, `page`, `orchard`, `duel` | Floor roles, the puzzle generator, the tier table, the progress document, pair ranking, the gnoweb page blocks, the Orchard hillside and rules, the Duel's chess rules and clock | |
 | Directory | Worlds, guest rooms, and campaign listings | |
 | Lantern Lobby | Who is playing, the tier, the split, heights, keys, the chain head, versioned recovery requests, the stake hook | The libraries |
 | Lantern record | One result per run, and a board per tier | The libraries |
@@ -88,11 +88,23 @@ The reference room is `realms/lantern/bonus`. It deploys under its own publisher
 - **Rules ports.** `src/lantern/generate.ts`, `src/orchard/rules.ts` and `src/duel/rules.ts` port the realm libraries. Each is checked against fixtures the realm library writes. They only preview or check a move before it is signed; the chain decides.
 - **Guest rooms.** Native signing into a guest room requires its exact path in `VITE_REVIEWED_GUEST_PATHS`. Other listed rooms link to gnoweb.
 
+## Realm pages on gnoweb
+
+Every realm's `Render` is a page a player can use without the app. The pages use gnoweb's own blocks (buttons, alerts, tables, frames and icons) through `realms/lib/page`, which also escapes any text that comes from outside the package, such as a guest room's title.
+
+- The directory lists the worlds, and each world's page lists its guest rooms with their publishers.
+- A Lobby lists its latest runs, and `:<run>` shows the invitation with the accept form.
+- A Run Hub shows `:<run>` with where the run is and the next step's form, `:<run>/floor/<n>` with one floor, and `:board/<tier>` with the boards.
+- Each floor room's bare page is that game's rules and tiers, and `:<run>` is the room with its forms. Each floor room exports `Scene(runID, floor)`, the floor drawn in Markdown, which the hub shows too: Lantern's lights and legend once they are public, Orchard's hillside, pouches and almanac, and the Duel's board and moves.
+- The record shows `:<run>`'s result, the boards, and the doors allowed to write. The door and the guest room show their state for `:<run>` and the form to act.
+
+Buttons open the realm's prefilled `$help` form. A split Lantern run's moves need the floor key that only the player app holds, so those pages send the player there. `Replay` stays plain text, because the player app reads it.
+
 ## Source layout
 
 | Path | Contents |
 | --- | --- |
-| `realms/lib/` | `run`, `puzzle`, `tier`, `progress`, `board`, `orchard`, `duel` |
+| `realms/lib/` | `run`, `puzzle`, `tier`, `progress`, `board`, `page`, `orchard`, `duel` |
 | `realms/directory/` | Worlds, guest rooms, and campaign listings |
 | `realms/lantern/` | The shared rooms, and Lantern itself: Lobby, record, Signal Room, Switch Room, door, Run Hub, Bonus Room |
 | `realms/kinds/orchard/` | Orchard's hillside. `prepare-realms` copies it for a world whose kind is `orchard` |
