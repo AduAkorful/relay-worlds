@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Writes one deployment: the shared libraries, the directory, and for every world
+# Writes one deployment: the shared libraries, the directory, the names realm, and for every world
 # in realms/worlds.conf its rooms and, when it has one, its reference guest room.
 # realms/lantern is the shared Lobby, record, door, and hub. A line's kind chooses
 # the floor rooms: lantern copies the Signal Room and the Switch Room, orchard
@@ -136,6 +136,7 @@ for line in "${worlds[@]}"; do
   fi
 done
 copy_pkg "$repo/realms/directory" directory
+copy_pkg "$repo/realms/names" names
 for line in "${worlds[@]}"; do
   IFS='|' read -r W_ID W_NAME W_SALT W_KIND W_TITLE W_EPILOGUE <<<"$line"
   export W_ID W_NAME W_SALT W_KIND W_TITLE W_EPILOGUE
@@ -175,7 +176,8 @@ printf '%s\n' \
   "Board: $pure/board/v1" \
   "Puzzle: $pure/puzzle/v1" \
   "Progress: $pure/progress/v1" \
-  "Directory: $core/directory/v1"
+  "Directory: $core/directory/v1" \
+  "Player names: $core/names/v1"
 [[ -d $output/lib/orchard ]] && printf '%s\n' "Orchard: $pure/orchard/v1"
 [[ -d $output/lib/duel ]] && printf '%s\n' "Duel rules: $pure/duel/v1"
 for line in "${worlds[@]}"; do

@@ -17,6 +17,7 @@ import (
 	"gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/orchard/record/v1"
 	floorRoom "gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/orchard/hillside/v1" // world:floor
 	"gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/orchard/vault/v1"
+	"gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/names/v1"
 )
 
 const (
@@ -273,7 +274,7 @@ func runPage(id int64) string {
 	key := strconv.FormatInt(id, 10)
 	out := page.Trail(worldName+" runs", page.Web(packagePath), "Run "+key) + "# " + worldName + " run " + key + "\n\n"
 	out += stateAlert(id, key, playerA, accepted, ready)
-	facts := []string{"Player A", page.Addr(playerA), "Player B", page.Addr(playerB), "Tier", page.Tier(tierID)}
+	facts := []string{"Player A", who(playerA), "Player B", who(playerB), "Tier", page.Tier(tierID)}
 	if !openOnly {
 		facts = append(facts, "Clue", page.Tier(splitLine(split)))
 	}
@@ -307,8 +308,16 @@ func runPage(id int64) string {
 func stateAlert(id int64, key string, playerA address, accepted, ready bool) string {
 	openVault := page.Button(page.Help(vaultPath, "OpenVault", "runID", key), "Open the vault", "")
 	if !accepted {
+		open, _, withdrawn := lobby.OpenSeat(id)
+		if withdrawn {
+			return page.Alert(page.Caution, "Invitation withdrawn", "Player A withdrew this run before anyone joined.")
+		}
 		if lobby.InviteDismissed(id) {
 			return page.Alert(page.Caution, "Invitation dismissed", "Player B dismissed this invitation.")
+		}
+		if open {
+			return page.Alert(page.Warning, "Seat B is open", "The first wallet other than Player A's to take seat B plays this run.\n\n"+
+				page.Button(page.At(lobbyPath, key), "See the open seat", ""))
 		}
 		return page.Alert(page.Warning, "Awaiting acceptance", "Player B must accept the invitation from their own wallet.\n\n"+
 			page.Button(page.At(lobbyPath, key), "See the invitation", ""))
@@ -426,7 +435,7 @@ func standingsSection(tierID string) string {
 	}
 	var cells [][]string
 	for _, row := range rows {
-		cells = append(cells, []string{jsonField(row, "rank"), page.Addr(address(jsonField(row, "player"))),
+		cells = append(cells, []string{jsonField(row, "rank"), who(address(jsonField(row, "player"))),
 			jsonField(row, "wins"), jsonField(row, "draws"), jsonField(row, "losses"), "**" + jsonField(row, "points") + "**"})
 	}
 	return out + "A win is 2 points and a draw is 1.\n\n" + page.Table([]string{"#", "Player", "Won", "Drawn", "Lost", "Points"}, cells)
@@ -459,7 +468,7 @@ func boardMode(tierID string, split bool) string {
 			score = jsonField(row, "points")
 		}
 		cells = append(cells, []string{jsonField(row, "rank"), run,
-			page.Addr(address(jsonField(row, "a"))) + " & " + page.Addr(address(jsonField(row, "b"))),
+			who(address(jsonField(row, "a"))) + " & " + who(address(jsonField(row, "b"))),
 			"**" + score + "**", jsonField(row, "score")})
 	}
 	return out + page.Table(head, cells)
@@ -566,3 +575,6 @@ func jsonField(body, name string) string {
 	return rest[:j]
 }
 
+// who is a player as gnoweb shows them: their name from the names realm, or the short address
+// while the wallet has none yet.
+func who(a address) string { return page.Player(names.NameOf(a), a) }

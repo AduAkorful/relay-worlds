@@ -212,3 +212,17 @@ func TestProgress_remainsIndependentOfGuests(cur realm, t *testing.T) {
 	uassert.True(t, strings.Contains(got, `"guests":[]`))
 	uassert.False(t, strings.Contains(got, `"title":"Epilogue"`))
 }
+
+func TestRender_openSeatAndWithdrawn(cur realm, t *testing.T) {
+	host := testutils.TestAddress("hub-seat-host")
+	testing.SetHeight(300)
+	testing.SetRealm(testing.NewUserRealm(host))
+	id := lobby.PostSeat(cross(cur), "gentle", false, 0, "", "")
+	key := strconv.FormatInt(id, 10)
+	uassert.True(t, strings.Contains(Render(key), "Seat B is open"))
+	uassert.False(t, strings.Contains(Progress(id), `"inviteDismissed"`))
+	testing.SetRealm(testing.NewUserRealm(host))
+	lobby.WithdrawRun(cross(cur), id)
+	uassert.True(t, strings.Contains(Render(key), "Invitation withdrawn"))
+	uassert.True(t, strings.Contains(Progress(id), `"inviteDismissed":true`))
+}

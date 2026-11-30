@@ -17,6 +17,8 @@ import (
 	"gno.land/p/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/relay_worlds/board/v1"
 	"gno.land/p/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/relay_worlds/page/v1"
 	"gno.land/p/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/relay_worlds/tier/v1"
+
+	"gno.land/r/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/relay_worlds/names/v1"
 )
 
 const (
@@ -387,8 +389,8 @@ func resultPage(entry stored) string {
 		out = page.Alert(page.Caution, title, page.Failure(entry.failed)+" Recorded at "+page.Block(entry.endedAt)+".")
 	}
 	facts := []string{
-		"Player A", page.Addr(entry.playerA),
-		"Player B", page.Addr(entry.playerB),
+		"Player A", who(entry.playerA),
+		"Player B", who(entry.playerB),
 		"Tier", page.Tier(entry.tier),
 	}
 	if !openOnly {
@@ -727,3 +729,7 @@ func jsonBool(v bool) string {
 	}
 	return "false"
 }
+
+// who is a player as gnoweb shows them: their name from the names realm, or the short address
+// while the wallet has none yet.
+func who(a address) string { return page.Player(names.NameOf(a), a) }

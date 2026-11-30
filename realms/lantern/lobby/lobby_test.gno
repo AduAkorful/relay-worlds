@@ -11,6 +11,8 @@ import (
 	"gno.land/p/nt/uassert/v0"
 
 	"gno.land/p/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/relay_worlds/puzzle/v1"
+
+	"gno.land/r/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/relay_worlds/names/v1"
 )
 
 var (
@@ -297,4 +299,169 @@ func TestTiers_isTheSharedTable(t *testing.T) {
 	uassert.True(t, strings.Contains(got, `"id":"standard"`))
 	uassert.True(t, strings.Contains(got, `"id":"hard"`))
 	uassert.True(t, strings.Contains(got, `"splitLocked":true`))
+}
+
+var (
+	seatA     = testutils.TestAddress("seat-a")
+	seatB     = testutils.TestAddress("seat-b")
+	seatLate  = testutils.TestAddress("seat-late")
+	seatCode  = "invite-link-code-0123456789abcdef"
+	seatCode2 = "a-different-code"
+)
+
+func seatHash(code string) string {
+	sum := sha256.Sum256([]byte(code))
+	return hex.EncodeToString(sum[:])
+}
+
+func post(cur realm, from address, tierID string, split bool, pub, hash string, height int64) int64 {
+	testing.SetHeight(height)
+	testing.SetRealm(testing.NewUserRealm(from))
+	return PostSeat(cross(cur), tierID, split, 0, pub, hash)
+}
+
+func take(cur realm, from address, id int64, code, pub, anchor string, height int64) {
+	testing.SetHeight(height)
+	testing.SetRealm(testing.NewUserRealm(from))
+	TakeSeat(cross(cur), id, code, pub, anchor)
+}
+
+func withdraw(cur realm, from address, id int64) {
+	testing.SetRealm(testing.NewUserRealm(from))
+	WithdrawRun(cross(cur), id)
+}
+
+func TestPostSeat_publicSeatIsTakenOnce(cur realm, t *testing.T) {
+	id := post(cur, seatA, "gentle", false, "", "", 80)
+	open, coded, withdrawn := OpenSeat(id)
+	uassert.True(t, open)
+	uassert.False(t, coded)
+	uassert.False(t, withdrawn)
+	_, b, _, _, accepted, _, _ := GetRun(id)
+	uassert.Equal(t, "", b.String())
+	uassert.False(t, accepted)
+	uassert.False(t, InviteDismissed(id))
+	listed := OpenSeats(0, 50)
+	uassert.True(t, strings.Contains(listed, `"id":`+strconv.FormatInt(id, 10)))
+	uassert.True(t, strings.Contains(listed, `"seatOpen":true`))
+	uassert.True(t, strings.Contains(listed, `"playerA":"`+seatA.String()+`"`))
+	uassert.True(t, strings.Contains(RunsOf(seatA, 0, 1), `"seatOpen":true`))
+	uassert.True(t, strings.Contains(Render(strconv.FormatInt(id, 10)), "Seat B is open"))
+	uassert.True(t, strings.Contains(Render(""), "Seat open"))
+
+	uassert.AbortsWithMessage(t, cur, "Player A cannot take seat B.", func() {
+		take(cur, seatA, id, "", "", "", 81)
+	})
+	uassert.AbortsWithMessage(t, cur, "Seat B is open. Take it with TakeSeat.", func() {
+		accept(cur, seatB, id, "", "", 81)
+	})
+	uassert.AbortsWithMessage(t, cur, "This seat is public and takes no code.", func() {
+		take(cur, seatB, id, seatCode, "", "", 81)
+	})
+	take(cur, seatB, id, "", "", "", 82)
+	_, b, _, _, accepted, ready, _ := GetRun(id)
+	uassert.Equal(t, seatB.String(), b.String())
+	uassert.True(t, accepted)
+	uassert.True(t, ready)
+	_, acceptedAt, _ := Heights(id)
+	uassert.Equal(t, int64(82), acceptedAt)
+	head, _ := Head(id)
+	uassert.Equal(t, hex.EncodeToString(puzzle.OpenKey()), head)
+	uassert.True(t, strings.Contains(RunsOf(seatB, 0, 1), `"seat":"b"`))
+	uassert.False(t, strings.Contains(OpenSeats(0, 50), `"id":`+strconv.FormatInt(id, 10)+`,`))
+
+	take(cur, seatB, id, "", "", "", 83) // the same wallet again is a no-op
+	uassert.AbortsWithMessage(t, cur, "Someone has already taken this seat.", func() {
+		take(cur, seatLate, id, "", "", "", 83)
+	})
+	uassert.AbortsWithMessage(t, cur, "Only Player A can withdraw a run nobody has accepted.", func() {
+		withdraw(cur, seatA, id)
+	})
+}
+
+func TestPostSeat_codedSeatNeedsTheLinkCode(cur realm, t *testing.T) {
+	k0, _, _ := chain()
+	id := post(cur, seatA, "gentle", true, pubA, strings.ToUpper(seatHash(seatCode)), 90)
+	open, coded, _ := OpenSeat(id)
+	uassert.True(t, open)
+	uassert.True(t, coded)
+	uassert.False(t, strings.Contains(OpenSeats(0, 50), `"id":`+strconv.FormatInt(id, 10)+`,`))
+	uassert.AbortsWithMessage(t, cur, "This seat needs the code from the invite link.", func() {
+		take(cur, seatB, id, "", pubB, k0, 91)
+	})
+	uassert.AbortsWithMessage(t, cur, "That seat code does not match.", func() {
+		take(cur, seatB, id, seatCode2, pubB, k0, 91)
+	})
+	uassert.AbortsWithMessage(t, cur, "Use a 32-byte key.", func() {
+		take(cur, seatB, id, seatCode, "", k0, 91)
+	})
+	take(cur, seatB, id, seatCode, pubB, k0, 92)
+	head, _ := Head(id)
+	uassert.Equal(t, k0, head)
+	uassert.True(t, strings.Contains(Keys(id), pubB))
+	uassert.AbortsWithMessage(t, cur, "Use a 32-byte seat hash.", func() {
+		post(cur, seatA, "gentle", true, pubA, "abc", 93)
+	})
+}
+
+func TestWithdrawRun_closesSeatsAndInvitations(cur realm, t *testing.T) {
+	seat := post(cur, seatA, "gentle", false, "", "", 100)
+	named := create(cur, seatA, seatB, "gentle", false, 0, "", 100)
+	uassert.AbortsWithMessage(t, cur, "Only Player A can withdraw a run nobody has accepted.", func() {
+		withdraw(cur, seatB, seat)
+	})
+	withdraw(cur, seatA, seat)
+	withdraw(cur, seatA, seat) // twice is a no-op
+	withdraw(cur, seatA, named)
+	_, _, withdrawn := OpenSeat(seat)
+	uassert.True(t, withdrawn)
+	uassert.True(t, InviteDismissed(seat))
+	uassert.True(t, InviteDismissed(named))
+	uassert.False(t, strings.Contains(OpenSeats(0, 50), `"id":`+strconv.FormatInt(seat, 10)+`,`))
+	uassert.False(t, strings.Contains(IncomingOf(seatB, 0, 50), `"id":`+strconv.FormatInt(named, 10)+`,`))
+	uassert.True(t, strings.Contains(Render(strconv.FormatInt(seat, 10)), "Invitation withdrawn"))
+	uassert.True(t, strings.Contains(Run(seat), `"withdrawn":true`))
+	uassert.True(t, strings.Contains(Run(seat), `"seatOpen":true`))
+	uassert.True(t, strings.Contains(Run(named), `"seatOpen":false`))
+	uassert.AbortsWithMessage(t, cur, "Player A withdrew this run.", func() {
+		take(cur, seatB, seat, "", "", "", 101)
+	})
+	uassert.AbortsWithMessage(t, cur, "Player A withdrew this invitation.", func() {
+		accept(cur, seatB, named, "", "", 101)
+	})
+	uassert.AbortsWithMessage(t, cur, "This run invited a named wallet. Accept it with AcceptRun.", func() {
+		take(cur, seatB, named, "", "", "", 101)
+	})
+}
+
+func TestNames_everySeatIsNamedOnEntry(cur realm, t *testing.T) {
+	host := testutils.TestAddress("names-host")
+	guest := testutils.TestAddress("names-guest")
+	poster := testutils.TestAddress("names-poster")
+	taker := testutils.TestAddress("names-taker")
+	uassert.Equal(t, "", names.NameOf(host))
+
+	// An invitation names Player A and the invited wallet at once.
+	id := create(cur, host, guest, "gentle", false, 0, "", 90)
+	hostName, guestName := names.NameOf(host), names.NameOf(guest)
+	uassert.NotEqual(t, "", hostName)
+	uassert.NotEqual(t, "", guestName)
+	uassert.NotEqual(t, hostName, guestName)
+	page := Render(strconv.FormatInt(id, 10))
+	uassert.True(t, strings.Contains(page, "["+hostName+"](/u/"+host.String()+")"), page)
+	uassert.True(t, strings.Contains(page, "["+guestName+"](/u/"+guest.String()+")"))
+	accept(cur, guest, id, "", "", 91)
+	uassert.Equal(t, guestName, names.NameOf(guest))
+
+	// An open seat names Player A when posted and Player B when taken.
+	seat := post(cur, poster, "gentle", false, "", "", 92)
+	uassert.NotEqual(t, "", names.NameOf(poster))
+	uassert.Equal(t, "", names.NameOf(taker))
+	take(cur, taker, seat, "", "", "", 93)
+	uassert.NotEqual(t, "", names.NameOf(taker))
+	uassert.True(t, strings.Contains(Render(""), names.NameOf(taker)))
+
+	// A second run keeps everyone's name.
+	create(cur, host, taker, "gentle", false, 0, "", 94)
+	uassert.Equal(t, hostName, names.NameOf(host))
 }

@@ -20,6 +20,7 @@ import (
 	"gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/duel/lobby/v1"
 	"gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/duel/record/v1"
 	floorRoom "gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/duel/hall/v1" // world:floor
+	"gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/names/v1"
 )
 
 const (
@@ -219,7 +220,7 @@ func Render(path string) string {
 		bank := page.Help(packagePath, "Bank", "runID", path)
 		if offer, live := liveProposal(id, cleared); live && BankOf(id) != "" {
 			return out + page.Alert(page.Warning, "A bank of "+page.Count(offer.atFloor, "floor")+" is proposed",
-				page.Addr(offer.by)+" proposed it. The other player confirms with the same call, or plays on to cancel it.\n\n"+
+				who(offer.by)+" proposed it. The other player confirms with the same call, or plays on to cancel it.\n\n"+
 					page.Button(bank, "Confirm the bank", ""))
 		}
 		return out + page.Alert(page.Tip, "Between floors", page.Count(cleared, "floor")+" cleared. Either player can propose to bank them and stop here. "+
@@ -335,3 +336,7 @@ func loadClosed(runID int64) (closedRun, bool) {
 func key(runID int64) string {
 	return strconv.FormatInt(runID, 10)
 }
+
+// who is a player as gnoweb shows them: their name from the names realm, or the short address
+// while the wallet has none yet.
+func who(a address) string { return page.Player(names.NameOf(a), a) }

@@ -39,3 +39,10 @@ func TestTrail_andAddr(t *testing.T) {
 	uassert.Equal(t, "2 floors", Count(2, "floor"))
 	uassert.Equal(t, "1 floor", Count(1, "floor"))
 }
+
+func TestPlayer_nameOrShortAddress(t *testing.T) {
+	a := address("g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5")
+	uassert.Equal(t, "[Amber Heron 4271](/u/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5)", Player("Amber Heron 4271", a))
+	uassert.Equal(t, Addr(a), Player("", a))
+	uassert.Equal(t, "—", Player("Amber Heron 4271", address("")))
+}

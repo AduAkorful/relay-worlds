@@ -5,6 +5,7 @@
 package lobby
 
 import (
+	"crypto/sha256"
 	"encoding/hex"
 	"strconv"
 	"strings"
@@ -19,6 +20,8 @@ import (
 	"gno.land/p/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/puzzle/v1"
 	"gno.land/p/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/duel/v1"
 	"gno.land/p/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/tier/v1"
+
+	"gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/names/v1"
 )
 
 const (
@@ -49,6 +52,11 @@ type run struct {
 	head       string
 	recoveryA  recovery
 	recoveryB  recovery
+	// openSeat is true when Player A left seat B for the first wallet that takes it.
+	openSeat bool
+	// seatHash is the hex SHA-256 of the invite link's code. Empty on an open seat means it is public.
+	seatHash  string
+	withdrawn bool
 }
 
 type recovery struct {
@@ -63,11 +71,13 @@ var (
 	runs      avl.Tree
 	byPlayer  avl.Tree // address -> accepted runs and outgoing invitations
 	incoming  avl.Tree // address -> pending incoming invitations
+	openSeats avl.Tree // run -> public open seats nobody has taken
 	pursePath string
 	openKey   = hex.EncodeToString(puzzle.OpenKey())
 )
 
 // CreateRun invites a second wallet and returns the new run ID.
+// Both wallets get their player name from the names realm if they have none yet.
 // pub is Player A's 32-byte public key, hex, and only when split is on.
 // A stake above zero is stored and left unfunded until the purse calls MarkFunded.
 func CreateRun(cur realm, invited address, tierID string, split bool, stake int64, pub string) int64 {
@@ -75,6 +85,41 @@ func CreateRun(cur realm, invited address, tierID string, split bool, stake int6
 	if !invited.IsValid() || invited == player {
 		panic("Invite a valid wallet different from your own.")
 	}
+	entry := newRun(player, tierID, split, stake, pub)
+	entry.playerB = invited
+	names.Ensure(cross(cur), player)
+	names.Ensure(cross(cur), invited)
+	lastRunID++
+	save(lastRunID, entry)
+	addRun(&byPlayer, player, lastRunID)
+	addRun(&incoming, invited, lastRunID)
+	chainpkg.Emit("RunCreated", "runID", strconv.FormatInt(lastRunID, 10), "playerA", player.String(), "playerB", invited.String())
+	return lastRunID
+}
+
+// PostSeat creates a run whose seat B is open and returns the new run ID.
+// The first wallet other than Player A's that calls TakeSeat becomes Player B.
+// seatHash is the hex SHA-256 of a code that only the invite link holds.
+// With no seatHash the seat is public, and OpenSeats lists it until someone takes it.
+func PostSeat(cur realm, tierID string, split bool, stake int64, pub string, seatHash string) int64 {
+	player := requireUser(cur)
+	entry := newRun(player, tierID, split, stake, pub)
+	entry.openSeat = true
+	if seatHash != "" {
+		entry.seatHash = canonicalKey(seatHash, "Use a 32-byte seat hash.")
+	}
+	names.Ensure(cross(cur), player)
+	lastRunID++
+	save(lastRunID, entry)
+	addRun(&byPlayer, player, lastRunID)
+	if entry.seatHash == "" {
+		openSeats.Set(indexKey(lastRunID), lastRunID)
+	}
+	chainpkg.Emit("RunCreated", "runID", strconv.FormatInt(lastRunID, 10), "playerA", player.String(), "playerB", "")
+	return lastRunID
+}
+
+func newRun(player address, tierID string, split bool, stake int64, pub string) run {
 	if !tier.Known(tierID) {
 		panic("Unknown tier.")
 	}
@@ -92,7 +137,6 @@ func CreateRun(cur realm, invited address, tierID string, split bool, stake int6
 	}
 	entry := run{
 		playerA: player,
-		playerB: invited,
 		tier:    tierID,
 		split:   split,
 		stake:   stake,
@@ -103,12 +147,7 @@ func CreateRun(cur realm, invited address, tierID string, split bool, stake int6
 	} else if pub != "" {
 		panic("This run does not take a key.")
 	}
-	lastRunID++
-	save(lastRunID, entry)
-	addRun(&byPlayer, player, lastRunID)
-	addRun(&incoming, invited, lastRunID)
-	chainpkg.Emit("RunCreated", "runID", strconv.FormatInt(lastRunID, 10), "playerA", player.String(), "playerB", invited.String())
-	return lastRunID
+	return entry
 }
 
 // AcceptRun lets the invited wallet start the run.
@@ -119,15 +158,92 @@ func AcceptRun(cur realm, runID int64, pub string, anchor string) {
 	if !ok {
 		panic("Run does not exist.")
 	}
+	if entry.openSeat && !entry.accepted {
+		panic("Seat B is open. Take it with TakeSeat.")
+	}
 	if player != entry.playerB {
 		panic("Only the invited wallet can accept this run.")
 	}
 	if entry.accepted {
 		return
 	}
+	if entry.withdrawn {
+		panic("Player A withdrew this invitation.")
+	}
 	if !hasRun(&incoming, player, runID) {
 		panic("This invitation was dismissed.")
 	}
+	admit(&entry, pub, anchor)
+	names.Ensure(cross(cur), player)
+	save(runID, entry)
+	removeRun(&incoming, player, runID)
+	addRun(&byPlayer, player, runID)
+}
+
+// TakeSeat makes the caller Player B of a run whose seat B is open.
+// code is the invite link's code when the seat has one, and empty for a public seat.
+// pub and anchor are as in AcceptRun.
+func TakeSeat(cur realm, runID int64, code, pub, anchor string) {
+	player := requireUser(cur)
+	entry, ok := load(runID)
+	if !ok {
+		panic("Run does not exist.")
+	}
+	if !entry.openSeat {
+		panic("This run invited a named wallet. Accept it with AcceptRun.")
+	}
+	if entry.accepted {
+		if player == entry.playerB {
+			return
+		}
+		panic("Someone has already taken this seat.")
+	}
+	if entry.withdrawn {
+		panic("Player A withdrew this run.")
+	}
+	if player == entry.playerA {
+		panic("Player A cannot take seat B.")
+	}
+	if entry.seatHash != "" {
+		if code == "" || len(code) > 128 {
+			panic("This seat needs the code from the invite link.")
+		}
+		sum := sha256.Sum256([]byte(code))
+		if hex.EncodeToString(sum[:]) != entry.seatHash {
+			panic("That seat code does not match.")
+		}
+	} else if code != "" {
+		panic("This seat is public and takes no code.")
+	}
+	entry.playerB = player
+	admit(&entry, pub, anchor)
+	names.Ensure(cross(cur), player)
+	save(runID, entry)
+	openSeats.Remove(indexKey(runID))
+	addRun(&byPlayer, player, runID)
+	chainpkg.Emit("SeatTaken", "runID", strconv.FormatInt(runID, 10), "playerB", player.String())
+}
+
+// WithdrawRun closes Player A's invitation or open seat before anyone accepts it.
+func WithdrawRun(cur realm, runID int64) {
+	player := requireUser(cur)
+	entry, ok := load(runID)
+	if !ok || player != entry.playerA || entry.accepted {
+		panic("Only Player A can withdraw a run nobody has accepted.")
+	}
+	if entry.withdrawn {
+		return
+	}
+	entry.withdrawn = true
+	save(runID, entry)
+	openSeats.Remove(indexKey(runID))
+	if !entry.openSeat {
+		removeRun(&incoming, entry.playerB, runID)
+	}
+}
+
+// admit stores seat B's key and starts the floor-key chain. It is shared by AcceptRun and TakeSeat.
+func admit(entry *run, pub, anchor string) {
 	if entry.split {
 		entry.pubB = canonicalKey(pub, "Use a 32-byte key.")
 		entry.anchor = canonicalKey(anchor, "Use a 32-byte anchor.")
@@ -141,9 +257,6 @@ func AcceptRun(cur realm, runID int64, pub string, anchor string) {
 	entry.accepted = true
 	entry.acceptedAt = runtime.ChainHeight()
 	entry.acceptedTime = time.Now().Unix()
-	save(runID, entry)
-	removeRun(&incoming, player, runID)
-	addRun(&byPlayer, player, runID)
 }
 
 // Rekey creates or replaces the calling seat's recovery request.
@@ -353,10 +466,58 @@ func DismissInvite(cur realm, runID int64) {
 	removeRun(&incoming, player, runID)
 }
 
-// InviteDismissed reports a declined invitation without changing its run URL.
+// InviteDismissed reports an invitation nobody can accept any more:
+// Player B dismissed it, or Player A withdrew it. OpenSeat tells the two apart.
 func InviteDismissed(runID int64) bool {
 	entry, ok := load(runID)
-	return ok && !entry.accepted && !hasRun(&incoming, entry.playerB, runID)
+	if !ok || entry.accepted {
+		return false
+	}
+	if entry.withdrawn {
+		return true
+	}
+	return !entry.openSeat && !hasRun(&incoming, entry.playerB, runID)
+}
+
+// OpenSeat reports whether seat B was left open, whether taking it needs the invite link's code,
+// and whether Player A withdrew the run.
+func OpenSeat(runID int64) (open, coded, withdrawn bool) {
+	entry, ok := load(runID)
+	if !ok {
+		panic("Run does not exist.")
+	}
+	return entry.openSeat, entry.seatHash != "", entry.withdrawn
+}
+
+// Run is one run as JSON, in the shape RunsOf lists, with no seat named.
+func Run(runID int64) string {
+	entry, ok := load(runID)
+	if !ok {
+		panic("Run does not exist.")
+	}
+	return runJSON(runID, entry, "")
+}
+
+// OpenSeats lists public open seats that nobody has taken, newest first.
+func OpenSeats(offset, limit int) string {
+	if offset < 0 {
+		panic("Offset must not be negative.")
+	}
+	if limit < 1 || limit > maxRuns {
+		panic("Ask for between 1 and 50 runs.")
+	}
+	if offset >= openSeats.Size() {
+		return "[]"
+	}
+	var items []string
+	openSeats.ReverseIterateByOffset(offset, limit, func(_ string, value any) bool {
+		id := value.(int64)
+		if entry, ok := load(id); ok {
+			items = append(items, runJSON(id, entry, ""))
+		}
+		return false
+	})
+	return "[" + strings.Join(items, ",") + "]"
 }
 
 func listRuns(index *avl.Tree, player address, offset, limit int) string {
@@ -399,10 +560,11 @@ func Render(path string) string {
 
 func homePage() string {
 	out := "# " + worldName + " Lobby\n\n" +
-		"Every " + worldName + " run starts here. Player A invites a second wallet and picks a tier. " +
-		"Player B accepts from that wallet, and the run opens for both of them.\n\n" +
+		"Every " + worldName + " run starts here. Player A picks a tier and invites a second wallet, " +
+		"or posts an open seat for the first wallet that takes it. When Player B joins, the run opens for both of them.\n\n" +
 		page.Buttons(
 			page.Button(page.Help(packagePath, "CreateRun"), "Invite a second player", ""),
+			page.Button(page.Help(packagePath, "PostSeat"), "Post an open seat", "outline"),
 			page.Button(page.Web(worldPrefix()+floorRoom), "How to play", "outline"),
 			page.Button(page.At(hubPath(), "board"), "Boards", "outline"),
 		)
@@ -431,7 +593,7 @@ func homePage() string {
 		if !openOnly {
 			row = append(row, splitWord(entry.split))
 		}
-		row = append(row, page.Addr(entry.playerA), page.Addr(entry.playerB), statusWord(id, entry))
+		row = append(row, who(entry.playerA), who(entry.playerB), statusWord(id, entry))
 		rows = append(rows, row)
 	}
 	return out + page.Table(head, rows)
@@ -446,20 +608,35 @@ func runPage(id int64, entry run) string {
 	case entry.accepted:
 		out += page.Alert(page.Success, "Invitation accepted", "Player B accepted at "+page.Block(entry.acceptedAt)+". The run page shows where it stands.\n\n"+
 			page.Button(page.At(hubPath(), key), "Follow the run", ""))
+	case entry.withdrawn:
+		out += page.Alert(page.Caution, "Invitation withdrawn", "Player A withdrew this run before anyone joined.")
 	case InviteDismissed(id):
 		out += page.Alert(page.Caution, "Invitation dismissed", "Player B dismissed this invitation. Player A can invite again with a new run.")
+	case entry.openSeat:
+		body := "Any wallet other than Player A's can take seat B. The first to take it plays the run.\n\n"
+		if entry.seatHash != "" {
+			body += "This seat needs the code from Player A's invite link.\n\n"
+		}
+		withdraw := page.Button(page.Help(packagePath, "WithdrawRun", "runID", key), "Withdraw (Player A)", "outline")
+		if entry.split {
+			body += "This run is split, so taking the seat needs Player B's key from the player app.\n\n" + page.Buttons(follow, withdraw)
+		} else {
+			body += page.Buttons(page.Button(page.Help(packagePath, "TakeSeat", "runID", key), "Take seat B", ""), follow, withdraw)
+		}
+		out += page.Alert(page.Warning, "Seat B is open", body)
 	default:
 		body := "Only Player B's wallet can accept. Accepting opens the run for both players.\n\n"
+		withdraw := page.Button(page.Help(packagePath, "WithdrawRun", "runID", key), "Withdraw (Player A)", "outline")
 		if entry.split {
-			body += "This run is split, so accepting needs Player B's key from the player app.\n\n" + follow
+			body += "This run is split, so accepting needs Player B's key from the player app.\n\n" + page.Buttons(follow, withdraw)
 		} else {
-			body += page.Buttons(page.Button(page.Help(packagePath, "AcceptRun", "runID", key), "Accept the invitation", ""), follow)
+			body += page.Buttons(page.Button(page.Help(packagePath, "AcceptRun", "runID", key), "Accept the invitation", ""), follow, withdraw)
 		}
 		out += page.Alert(page.Warning, "Waiting for Player B", body)
 	}
 	facts := []string{
-		"Player A", page.Addr(entry.playerA),
-		"Player B", page.Addr(entry.playerB),
+		"Player A", who(entry.playerA),
+		"Player B", who(entry.playerB),
 		"Tier", page.Tier(entry.tier),
 	}
 	if !openOnly {
@@ -483,8 +660,14 @@ func statusWord(id int64, entry run) string {
 	if entry.accepted {
 		return page.Link("Accepted", page.At(hubPath(), strconv.FormatInt(id, 10)))
 	}
+	if entry.withdrawn {
+		return "Withdrawn"
+	}
 	if InviteDismissed(id) {
 		return "Dismissed"
+	}
+	if entry.openSeat {
+		return "Seat open"
 	}
 	return "Waiting for Player B"
 }
@@ -512,6 +695,7 @@ func (entry run) ready() bool {
 func runJSON(id int64, entry run, seat string) string {
 	return `{"id":` + strconv.FormatInt(id, 10) +
 		`,"world":"` + world +
+		`","playerA":"` + entry.playerA.String() +
 		`","tier":"` + entry.tier +
 		`","split":` + jsonBool(entry.split) +
 		`,"seat":"` + seat +
@@ -520,7 +704,10 @@ func runJSON(id int64, entry run, seat string) string {
 		`,"acceptedAt":` + strconv.FormatInt(entry.acceptedAt, 10) +
 		`,"stake":` + strconv.FormatInt(entry.stake, 10) +
 		`,"funded":` + jsonBool(entry.funded) +
-		`,"ready":` + jsonBool(entry.ready()) + `}`
+		`,"ready":` + jsonBool(entry.ready()) +
+		`,"seatOpen":` + jsonBool(entry.openSeat) +
+		`,"coded":` + jsonBool(entry.seatHash != "") +
+		`,"withdrawn":` + jsonBool(entry.withdrawn) + `}`
 }
 
 func requireUser(cur realm) address {
@@ -663,3 +850,7 @@ func jsonBool(v bool) string {
 	}
 	return "false"
 }
+
+// who is a player as gnoweb shows them: their name from the names realm, or the short address
+// while the wallet has none yet.
+func who(a address) string { return page.Player(names.NameOf(a), a) }

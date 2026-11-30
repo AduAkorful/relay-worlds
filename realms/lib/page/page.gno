@@ -168,6 +168,15 @@ func Addr(a address) string {
 	return "[" + short + "](/u/" + s + ")"
 }
 
+// Player is a player's name linked to their wallet's profile, or the short address while the
+// wallet has no name yet. Names come from the names realm, which this package cannot import.
+func Player(name string, a address) string {
+	if name == "" || a.String() == "" {
+		return Addr(a)
+	}
+	return "[" + Text(name) + "](/u/" + a.String() + ")"
+}
+
 // Block is a block height, linked to nothing: gnoweb has no block page.
 func Block(height int64) string {
 	if height <= 0 {

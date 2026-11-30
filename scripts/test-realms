@@ -30,6 +30,12 @@ echo '== gno test (directory)'
 echo '== gno lint (directory)'
 (cd "$repo/realms/directory" && "$GNO" lint .)
 
+echo '== gno test (names)'
+(cd "$repo/realms/names" && "$GNO" test .)
+
+echo '== gno lint (names)'
+(cd "$repo/realms/names" && "$GNO" lint .)
+
 for pkg in lobby record signal switch_room vault hub bonus; do
   echo "== gno test (lantern $pkg)"
   (cd "$repo/realms/lantern/$pkg" && "$GNO" test .)
