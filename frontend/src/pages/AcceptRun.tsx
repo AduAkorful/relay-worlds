@@ -3,7 +3,7 @@ import type { AppConfig } from "../config";
 import type { Progress } from "../chain/progress";
 import { isPackagePath } from "../config";
 import { transactionLink } from "../gno";
-import { clockLine, readTiers, tierSummary, type TierRow } from "../chain/tiers";
+import { clockLine, orchardFacts, readTiers, tierSummary, type TierRow } from "../chain/tiers";
 import { floorAnchor, hexOf } from "../keys/anchor";
 import { makeFloorKey, pairSecret } from "../keys/floorKey";
 import { shortAddress } from "../ui/Chrome";
@@ -40,8 +40,12 @@ export function AcceptRun({ config, worldId, lobby, progress, address, nodeDown,
   const inviteUrl = window.location.origin + window.location.pathname;
   // The Duel's tiers carry a move clock. Its runs are always open, so there is no clue to split.
   const clocked = !!tier && tier.moveSeconds > 0;
+  // An Orchard tier carries a hillside. Its runs are open too.
+  const hillside = tier?.orchard ?? null;
   const terms: [string, string][] = clocked && tier
     ? [["Run", progress.runId], ["Clock", clockLine(tier)], ["You play", "Dusk, black, second"]]
+    : hillside && tier
+    ? [["Run", progress.runId], ...orchardFacts(tier, hillside, "b")]
     : [["Run", progress.runId], ["Clue", progress.split ? "Split" : "Open"]];
 
   async function prepare(dismiss = false) {
@@ -110,7 +114,7 @@ export function AcceptRun({ config, worldId, lobby, progress, address, nodeDown,
         <Seat label="Player A" army={clocked ? "Dawn" : ""} address={progress.seats.a} yours={address !== "" && address === progress.seats.a} />
         <div className="invite-facts">
           <span className="eyebrow">{tierName(progress.tier)}</span>
-          <b>{clocked && tier ? `${tier.moveSeconds} s a move` : progress.split ? "Split" : "Open"}</b>
+          <b>{clocked && tier ? `${tier.moveSeconds} s a move` : hillside ? `${hillside.mounds} mounds` : progress.split ? "Split" : "Open"}</b>
         </div>
         <Seat label="Player B" army={clocked ? "Dusk" : ""} address={progress.seats.b} yours={invited} />
       </div>
@@ -120,6 +124,11 @@ export function AcceptRun({ config, worldId, lobby, progress, address, nodeDown,
           <>
             <p>Player A leads the Dawn army, white, and moves first. Player B leads the Dusk army, black. A move after the grace is refused, and the waiting player may claim the game on time.</p>
             <p>After you accept, each of you readies the hall with one wallet approval, so your moves need no popup. The first move's clock starts when the acceptance lands.</p>
+          </>
+        ) : hillside && tier ? (
+          <>
+            <p>You share one hillside. Player A plants first in odd seasons and Player B in even seasons. Each of you plants one tree a season from your own pouch, and the season's weather strikes once you both have.</p>
+            <p>Everything is in plain sight: the hillside, both pouches and the whole almanac. The harvest after season {hillside.seasons} is your shared score{tier.budget ? ", and the block budget counts from acceptance" : ""}. Each planting is one approval in Adena.</p>
           </>
         ) : (
           <>

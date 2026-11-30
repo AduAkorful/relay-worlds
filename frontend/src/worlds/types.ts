@@ -26,8 +26,8 @@ export interface RoomDef {
 
 export interface World {
   id: string;
-  /** The world's game. Lantern-style worlds leave it out; the Duel's run page draws its hall. */
-  kind?: "duel";
+  /** The world's game. Lantern-style worlds leave it out; the run page draws the Duel's hall or Orchard's hillside. */
+  kind?: "duel" | "orchard";
   name: string;
   tagline: string;
   premise: string;

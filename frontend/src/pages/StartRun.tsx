@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AppConfig } from "../config";
 import { isPackagePath } from "../config";
 import { isAccountAddress, transactionLink } from "../gno";
-import { clockLine, readTiers, type TierRow, tierLabel, tierSummary } from "../chain/tiers";
+import { clockLine, isOpenTier, orchardFacts, readTiers, type TierRow, tierLabel, tierSummary } from "../chain/tiers";
 import { makeFloorKey } from "../keys/floorKey";
 import { nodePauseHint } from "../chain/health";
 import { SigningSheet, type TxSheet } from "../ui/SigningSheet";
@@ -44,8 +44,10 @@ export function StartRun({ config, worldId, lobby, retired, nodeDown }: {
   }, [config, lobby, retired]);
 
   const tier = tiers.find((row) => row.id === tierId) ?? null;
-  // A clocked world (the Duel) is always open: both players see the whole board.
+  // A clocked world (the Duel) and a hillside (Orchard) are always open: both players see everything.
   const clocked = !!tier && tier.moveSeconds > 0;
+  const hillside = tier?.orchard ?? null;
+  const open = !!tier && isOpenTier(tier);
 
   function chooseTier(id: string) {
     const next = tiers.find((row) => row.id === id);
@@ -62,7 +64,7 @@ export function StartRun({ config, worldId, lobby, retired, nodeDown }: {
       return;
     }
     if (account.wallet.kind !== "connected") { account.connect(); return; }
-    const splitRun = split && !clocked;
+    const splitRun = split && !open;
     if (splitRun && !crypto.subtle?.generateKey) {
       setProblem(tier.splitLocked
         ? "This browser can't keep a floor key, and this tier keeps the clue split."
@@ -85,6 +87,8 @@ export function StartRun({ config, worldId, lobby, retired, nodeDown }: {
       title: "Sign the invitation",
       facts: clocked
         ? [["Invited", invited], ["Tier", tierLabel(tier)], ["Clock", clockLine(tier)], ["You play", "Dawn, white, first"], ["Stake", "0"]]
+        : hillside
+        ? [["Invited", invited], ["Tier", tierLabel(tier)], ...orchardFacts(tier, hillside, "a"), ["Stake", "0"]]
         : [["Invited", invited], ["Tier", tierLabel(tier)], ["Clue", splitRun ? "Split" : "Open"], ["Stake", "0"]],
       busy: false,
       fallback,
@@ -152,7 +156,7 @@ export function StartRun({ config, worldId, lobby, retired, nodeDown }: {
           {tiers.map((row) => <option key={row.id} value={row.id}>{tierLabel(row)}</option>)}
         </select>
       </label>
-      {!clocked && <label className="check-line">
+      {!open && <label className="check-line">
         <input
           type="checkbox"
           checked={tier ? (tier.splitLocked ? true : split) : split}
@@ -163,6 +167,8 @@ export function StartRun({ config, worldId, lobby, retired, nodeDown }: {
       </label>}
       {tier && (clocked
         ? <p className="field-hint">{tierSummary(tier)} You play Dawn. Your partner plays Dusk.</p>
+        : hillside
+        ? <p className="field-hint">{tierSummary(tier)} You plant first in odd seasons, your partner in even seasons. Everything is in plain sight.</p>
         : <p className="field-hint">
           {tierSummary(tier)}{" "}
           {tier.splitLocked ? "Split is required. " : ""}Both players agree to bank cleared floors.
