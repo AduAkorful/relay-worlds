@@ -49,13 +49,15 @@ describe("the session codec", () => {
 
   it("gives Adena the session key as an Any with the encoded key as bytes", () => {
     const key = sessionFromSecret(secret);
-    const message = createSessionMessage({ main, pub: key.pub, hall, expiresAt: 1_700_021_600, spendLimit: "19200000ugnot" });
+    const message = createSessionMessage({ main, pub: key.pub, paths: [hall], expiresAt: 1_700_021_600, spendLimit: "19200000ugnot" });
     expect(message.type).toBe("/auth.m_create_session");
     expect(message.value.creator).toBe(main);
     expect(message.value.session_key.type_url).toBe("/tm.PubKeySecp256k1");
     expect(message.value.session_key.value).toBeInstanceOf(Uint8Array);
     expect([...message.value.session_key.value]).toEqual([0x0a, 33, ...unb64(golden.pub)]);
     expect(message.value.allow_paths).toEqual([`vm/exec:${hall}`]);
+    const several = createSessionMessage({ main, pub: key.pub, paths: [hall, "gno.land/r/test/duel/vault/v1"], expiresAt: 1, spendLimit: "1ugnot" });
+    expect(several.value.allow_paths).toEqual([`vm/exec:${hall}`, "vm/exec:gno.land/r/test/duel/vault/v1"]);
     // A zero spend_period breaks the signature: the client signs "0" and the chain omits it.
     expect(message.value.spend_period).toBe("86400");
     expect(message.value.expires_at).toBe("1700021600");
@@ -96,6 +98,10 @@ describe("fees and the session account", () => {
     expect(judgeSession(account, hall, 1_700_021_600, 160_000n).state).toBe("expired");
     expect(judgeSession(account, "gno.land/r/test/other/v1", 1_700_000_000, 160_000n).state).toBe("elsewhere");
     expect(judgeSession({ ...account, spendUsed: 19_100_000n }, hall, 1_700_000_000, 160_000n).state).toBe("spent");
+    const rooms = ["gno.land/r/test/lantern/signal/v1", "gno.land/r/test/lantern/switch_room/v1", "gno.land/r/test/lantern/vault/v1"];
+    const three = { ...account, allowPaths: rooms.map((path) => `vm/exec:${path}`) };
+    expect(judgeSession(three, rooms, 1_700_000_000, 160_000n).state).toBe("ready");
+    expect(judgeSession({ ...three, allowPaths: three.allowPaths.slice(0, 2) }, rooms, 1_700_000_000, 160_000n).state).toBe("elsewhere");
   });
 
   it("reads a broadcast in the chain's words", () => {

@@ -1,14 +1,19 @@
-// "Ready the hall": the one wallet approval that lets this page sign a player's Duel moves.
-// The chain decides whether the key works. This card only shows what the chain says about it.
+// "Ready the hall" (or the rooms, or the hillside): the one wallet approval that lets this page
+// sign a player's moves in one world. The chain decides whether the key works. This card only
+// shows what the chain says about it.
 
 import { useState } from "react";
 import type { AppConfig } from "../config";
-import { hallTerms, type HallSession, type ReadyOutcome } from "../session/useHallSession";
-import type { TxSheet } from "../ui/SigningSheet";
+import { gnot, sessionTerms, type WorldSession, type ReadyOutcome } from "../session/useSession";
+import type { SessionScope } from "../session/scope";
+import type { TxSheet } from "./SigningSheet";
 
 type Props = {
   config: AppConfig;
-  session: HallSession;
+  scope: SessionScope;
+  session: WorldSession;
+  /** What happens without a key, such as "a slow approval can lose on time". */
+  without?: string;
   nodeDown: boolean;
   onRegister: () => Promise<ReadyOutcome>;
   onForget: (revoke: boolean) => Promise<ReadyOutcome>;
@@ -24,17 +29,17 @@ export function untilLine(expiresAt: number): string {
 }
 
 /** The sentence an outcome leaves on the card, or "" when there is nothing to say. */
-export function outcomeLine(outcome: ReadyOutcome): string {
+export function outcomeLine(outcome: ReadyOutcome, without = ""): string {
   switch (outcome.kind) {
     case "ready": return "";
     case "install": return "Install or unlock Adena to approve the key.";
-    case "unsupported": return "This wallet can't approve a session key. You can still play with one wallet popup per move, but a slow approval can lose on time.";
+    case "unsupported": return `This wallet can't approve a session key. You can still play with one wallet popup per move${without ? `, but ${without}` : ""}.`;
     case "rejected": return "The wallet declined the key. Nothing was sent.";
     case "failed": return outcome.message;
   }
 }
 
-export function ReadyHall({ config, session, nodeDown, onRegister, onForget, onSheet, onConnect }: Props) {
+export function ReadySession({ config, scope, session, without = "", nodeDown, onRegister, onForget, onSheet, onConnect }: Props) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -42,15 +47,15 @@ export function ReadyHall({ config, session, nodeDown, onRegister, onForget, onS
     setNote("");
     let terms: { cap: string; fee: string };
     try {
-      terms = await hallTerms(config);
+      terms = await sessionTerms(config, scope);
     } catch (error) {
       setNote(error instanceof Error ? error.message : "The chain's gas price could not be read.");
       return;
     }
     onSheet({
       stage: "confirm",
-      title: "Ready the hall",
-      facts: [["Allows", "Your moves in this world's hall, nothing else"], ["Lasts", "6 hours"], ["Fee cap", `${terms.cap}, about 120 moves at ${terms.fee}`]],
+      title: scope.title,
+      facts: [["Allows", scope.allows], ["Lasts", "6 hours"], ["Spending cap", `${terms.cap}. Each move pays a ${terms.fee} fee plus the storage it writes`]],
       busy: false,
       fallback: "",
       onSign: () => { void send(); },
@@ -63,7 +68,7 @@ export function ReadyHall({ config, session, nodeDown, onRegister, onForget, onS
     try {
       const outcome = await onRegister();
       if (outcome.kind === "install") onConnect();
-      setNote(outcomeLine(outcome));
+      setNote(outcomeLine(outcome, without));
     } catch (error) {
       setNote(error instanceof Error ? error.message : "The key could not be registered.");
     } finally {
@@ -74,23 +79,23 @@ export function ReadyHall({ config, session, nodeDown, onRegister, onForget, onS
   async function drop(revoke: boolean) {
     setBusy(true);
     try {
-      setNote(outcomeLine(await onForget(revoke)));
+      setNote(outcomeLine(await onForget(revoke), without));
     } finally {
       setBusy(false);
     }
   }
 
   const { status } = session;
-  const heading = status === "ready" ? "The hall is ready" : status === "waiting" || busy ? "Readying the hall…" : status === "checking" ? "Checking the hall…" : "Ready the hall";
+  const heading = status === "ready" ? scope.readyTitle : status === "waiting" || busy ? scope.busyTitle : status === "checking" ? "Checking the session key…" : scope.title;
   return (
     <div className="waiting-card ready-hall" aria-live="polite">
       <div>
         <b>{heading}</b>
-        {status === "ready" && <p>This page signs your moves, with no popup, {untilLine(session.expiresAt)}. The cap pays for about {session.movesLeft} more {session.movesLeft === 1 ? "move" : "moves"}.</p>}
-        {(status === "none" || status === "error") && !busy && <p>Approve one session key in Adena. It lets this page sign your moves in this hall for six hours, with a capped amount for fees. It cannot move your tokens or call anything else. Anyone who copies this browser's storage could play your Duel games until it expires.</p>}
+        {status === "ready" && <p>This page signs your moves, with no popup, {untilLine(session.expiresAt)}. {gnot(session.capLeft)} of the cap is left{session.movesLeft >= 0 ? `, about ${session.movesLeft} more ${session.movesLeft === 1 ? "move" : "moves"} at what your moves have cost so far` : ""}.</p>}
+        {(status === "none" || status === "error") && !busy && <p>Approve one session key in Adena. It lets this page sign {scope.reach} for six hours, with a capped amount for fees and storage. It cannot move your tokens or call anything else. Anyone who copies this browser's storage could {scope.risk} until it expires.</p>}
         {status === "expired" && <p>The key has expired. Approve a new one to keep playing without popups.</p>}
-        {status === "spent" && <p>The key's fee cap is used up. Approve a new one to keep playing without popups.</p>}
-        {status === "elsewhere" && <p>This key belongs to another hall. Approve one for this hall.</p>}
+        {status === "spent" && <p>The key's spending cap is used up. Approve a new one to keep playing without popups.</p>}
+        {status === "elsewhere" && <p>This key was approved for other realms. Approve a new one here.</p>}
         {status === "error" && session.message && <p className="field-error" role="alert">{session.message}</p>}
         {note && <p role="status">{note}</p>}
         {status !== "ready" && status !== "checking" && status !== "waiting" && (

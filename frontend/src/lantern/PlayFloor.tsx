@@ -18,6 +18,10 @@ import type { TxSheet } from "../ui/SigningSheet";
 import { browserAdena, sendCall } from "../wallet/adena";
 import { hasOutstanding, remember } from "../wallet/watch";
 import { useEnteredGuests } from "../chain/catalog";
+import { sendWithSession } from "../session/chain";
+import { lanternScope } from "../session/scope";
+import { useSession } from "../session/useSession";
+import { ReadySession } from "../ui/ReadySession";
 
 export function PlayFloor({ config, worldId, lobby, progress, seat, address, nodeDown, height, onConnect, onSheet, guests = [], needsResult = false }: {
   config: AppConfig;
@@ -35,6 +39,9 @@ export function PlayFloor({ config, worldId, lobby, progress, seat, address, nod
 }) {
   const { batonNoun } = useWorld();
   const rooms = useMemo(() => roomPaths(lobby), [lobby]);
+  const scope = useMemo(() => (rooms ? lanternScope(rooms) : null), [rooms]);
+  const keyed = useSession(config, address, scope);
+  const [sending, setSending] = useState(false);
   const entered = useEnteredGuests(config, guests, lobby, progress.runId, progress.stage === "guest" || progress.stage === "complete");
   const [tier, setTier] = useState<TierRow | null>(null);
   const [recovery, setRecovery] = useState<Recovery | null>(null);
@@ -135,12 +142,36 @@ export function PlayFloor({ config, worldId, lobby, progress, seat, address, nod
   if (!rooms) return <p className="room-line">This world doesn't name its rooms.</p>;
 
   async function sign(pkg: string, func: string, args: string[], fallback: string, facts: [string, string][]) {
-    const client = browserAdena();
-    if (!client) { onConnect(); return; }
     const mine = ++generation.current;
     const title = actionTitle(func, args, Boolean(progress.bank.seat));
     const shown: [string, string][] = [...facts, ["Realm call", func]];
+    if (keyed.session.status === "ready" && keyed.session.key && scope?.paths.includes(pkg)) {
+      onSheet({ stage: "confirm", title, facts: shown, busy: false, fallback, signLabel: "Sign with the session key", onSign: () => { void sendKeyed(mine, pkg, func, args); } });
+      return;
+    }
+    const client = browserAdena();
+    if (!client) { onConnect(); return; }
     onSheet({ stage: "confirm", title, facts: shown, busy: false, fallback, onSign: () => { void send(mine, pkg, func, args, fallback, shown, title); } });
+  }
+
+  /** Signs with this browser's session key and waits for the block. No wallet popup. */
+  async function sendKeyed(mine: number, pkg: string, func: string, args: string[]) {
+    onSheet(null);
+    const key = keyed.session.key;
+    if (generation.current !== mine || !key || !scope) return;
+    if (!canSign.current || (deadlinePassed.current && func !== "Settle")) return;
+    setProblem("");
+    setSending(true);
+    try {
+      const result = await sendWithSession(config, address, key, pkg, func, args, scope.gas);
+      void keyed.refresh();
+      if (generation.current !== mine) return;
+      if (!result.ok) setProblem(result.message);
+    } catch (error) {
+      if (generation.current === mine) setProblem(error instanceof Error ? error.message : "The session key could not send the move.");
+    } finally {
+      setSending(false);
+    }
   }
 
   async function send(mine: number, pkg: string, func: string, args: string[], fallback: string, facts: [string, string][], title: string) {
@@ -184,6 +215,9 @@ export function PlayFloor({ config, worldId, lobby, progress, seat, address, nod
 
   return (
     <div className="signal-stage">
+      {scope && !expired && (progress.stage === "code" || progress.stage === "sequence" || progress.stage === "finale") && (
+        <ReadySession config={config} scope={scope} session={keyed.session} nodeDown={nodeDown} onRegister={keyed.register} onForget={keyed.forget} onSheet={onSheet} onConnect={onConnect} />
+      )}
       {versionNote && <p className="field-error" role="alert">{versionNote}</p>}
       {landing && (
         <div className="landing-banner">
@@ -217,11 +251,12 @@ export function PlayFloor({ config, worldId, lobby, progress, seat, address, nod
       {((progress.stage === "code" && seat !== codeActor) || (progress.stage === "sequence" && seat !== switchActor)) && <p className="half-note">Your partner makes this move.</p>}
       {hint && <p className="hint-text">{hint}</p>}
       {problem && <p className="field-error" role="alert">{problem}</p>}
+      {sending && <p className="chain-status" role="status"><span className="chain-dot" />Your move is on its way to the chain.</p>}
       {progress.stage === "code" && seat === codeActor && clue && (
-        <button className="flame-button" type="button" disabled={nodeDown || expired || word.length !== clue.word.length} onClick={() => { void submitCode(); }}>Send the code</button>
+        <button className="flame-button" type="button" disabled={nodeDown || expired || sending || word.length !== clue.word.length} onClick={() => { void submitCode(); }}>Send the code</button>
       )}
       {progress.stage === "sequence" && seat === switchActor && clue && (
-        <button className="flame-button" type="button" disabled={nodeDown || expired || chosen.length !== switchCount || switchCount < 1} onClick={() => { void submitOrder(); }}>Set the switches</button>
+        <button className="flame-button" type="button" disabled={nodeDown || expired || sending || chosen.length !== switchCount || switchCount < 1} onClick={() => { void submitOrder(); }}>Set the switches</button>
       )}
       {(progress.stage === "code" || progress.stage === "sequence") && !expired && tier && progress.hintLevel < tier.hintLevels && (
         <button className="quiet-button" type="button" disabled={nodeDown} onClick={() => {

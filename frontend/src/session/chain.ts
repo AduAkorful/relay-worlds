@@ -11,7 +11,17 @@ import type { SessionKey } from "./key";
 
 /** A Duel move measured 33.7–47.5M gas. This leaves room for a mate check on a full board. */
 export const MOVE_GAS = 80_000_000;
-/** A key's spend cap: enough fees for 120 moves at the gas price when the key is made. */
+/**
+ * Lantern and Orchard moves measured up to 25.5M gas on a local chain (Orchard's OpenVault;
+ * Lantern's Solve up to 18.3M, Orchard's Plant up to 14.5M). This leaves room for larger floors.
+ */
+export const LIGHT_MOVE_GAS = 40_000_000;
+/**
+ * A key's spend cap: 120 Duel move fees at the gas price when the key is made (19.2 GNOT on Onyx
+ * in 2026-11). Every world's key gets the same cap, so a copied key risks the same amount anywhere.
+ * The cap pays each move's fee and the storage deposit for what the move writes, which on a local
+ * chain was 0.2–0.35 GNOT a move for Lantern and Orchard, several times the fee.
+ */
 export const CAP_MOVES = 120;
 /** How long a key lasts: six hours, long enough for several games. */
 export const SESSION_SECONDS = 6 * 60 * 60;
@@ -39,6 +49,9 @@ export function feeFor(gasWanted: number, price: GasPrice): bigint {
 export function capFor(price: GasPrice): string {
   return `${feeFor(MOVE_GAS, price) * BigInt(CAP_MOVES)}ugnot`;
 }
+
+/** The realms and the gas per move a key is registered for. */
+export type KeyScope = { paths: string[]; gas: number };
 
 async function abci(config: AppConfig, path: string): Promise<{ data: string; error: string }> {
   const rpc = await rpcCall(config.rpcUrl, "relay-worlds-session", "abci_query", { path, data: "" });
@@ -97,21 +110,21 @@ export type SessionState =
   | { state: "missing" | "expired" | "spent" | "elsewhere" };
 
 /**
- * Whether the key can sign one more move on this hall: registered, unexpired by block time,
- * allowed this hall, with the cap left for one more fee. The chain checks all of it again.
+ * Whether the key can sign one more move: registered, unexpired by block time, allowed every
+ * realm of the scope, with the cap left for one more fee. The chain checks all of it again.
  */
-export function judgeSession(account: SessionAccount | null, hall: string, blockTime: number, fee: bigint): SessionState {
+export function judgeSession(account: SessionAccount | null, paths: string | string[], blockTime: number, fee: bigint): SessionState {
   if (!account) return { state: "missing" };
   if (account.expiresAt > 0 && blockTime >= account.expiresAt) return { state: "expired" };
-  if (!account.allowPaths.includes(`vm/exec:${hall}`)) return { state: "elsewhere" };
+  if (!(typeof paths === "string" ? [paths] : paths).every((path) => account.allowPaths.includes(`vm/exec:${path}`))) return { state: "elsewhere" };
   if (account.spendLimit - account.spendUsed < fee) return { state: "spent" };
   return { state: "ready", account, fee };
 }
 
-export async function sessionState(config: AppConfig, main: string, key: SessionKey, hall: string): Promise<SessionState> {
+export async function sessionState(config: AppConfig, main: string, key: SessionKey, scope: KeyScope): Promise<SessionState> {
   const [account, price, status] = await Promise.all([readSessionAccount(config, main, key.address), readGasPrice(config), getStatus(config.rpcUrl)]);
   const blockTime = Math.floor(Date.parse(status.time) / 1000);
-  return judgeSession(account, hall, Number.isFinite(blockTime) ? blockTime : 0, feeFor(MOVE_GAS, price));
+  return judgeSession(account, scope.paths, Number.isFinite(blockTime) ? blockTime : 0, feeFor(scope.gas, price));
 }
 
 export type SendResult = { ok: true; height: string; hash: string } | { ok: false; message: string; retry: "sequence" | "fee" | "" };
@@ -142,28 +155,29 @@ export function readBroadcast(res: BroadcastResponse): SendResult {
   return { ok: true, height, hash: typeof res.hash === "string" ? res.hash : "" };
 }
 
-async function broadcastOnce(config: AppConfig, main: string, key: SessionKey, call: Call, price: GasPrice): Promise<SendResult> {
+async function broadcastOnce(config: AppConfig, main: string, key: SessionKey, call: Call, price: GasPrice, gas: number): Promise<SendResult> {
   const account = await readSessionAccount(config, main, key.address);
   if (!account) return { ok: false, message: "This session key is not registered for this wallet.", retry: "" };
-  const gasFee = `${feeFor(MOVE_GAS, price)}ugnot`;
-  const payload = signPayload({ chainId: config.chainId, accountNumber: account.accountNumber, sequence: account.sequence, gasWanted: MOVE_GAS, gasFee, call });
+  const gasFee = `${feeFor(gas, price)}ugnot`;
+  const payload = signPayload({ chainId: config.chainId, accountNumber: account.accountNumber, sequence: account.sequence, gasWanted: gas, gasFee, call });
   const signature = signBytes(key.secret, payload);
-  const tx = txBinary({ call, gasWanted: MOVE_GAS, gasFee, pub: key.pub, signature, sessionAddr: key.address });
+  const tx = txBinary({ call, gasWanted: gas, gasFee, pub: key.pub, signature, sessionAddr: key.address });
   const rpc = await rpcCall(config.rpcUrl, "relay-worlds-move", "broadcast_tx_commit", { tx: b64(tx) });
   return readBroadcast((rpc.result ?? {}) as BroadcastResponse);
 }
 
 /**
- * Signs one hall call with the session key and waits for its block. A moved sequence or a risen
+ * Signs one realm call with the session key and waits for its block. A moved sequence or a risen
  * gas price is read again and sent once more. Every other refusal is returned in the chain's words.
+ * An argument may be up to 128 printable characters: a Lantern floor key is 64 hex characters.
  */
-export async function sendWithSession(config: AppConfig, main: string, key: SessionKey, hall: string, func: string, args: string[]): Promise<SendResult> {
-  if (!isPackagePath(hall) || !/^[A-Z][A-Za-z]{0,30}$/.test(func) || args.some((a) => a.length > 40 || /[^\x20-\x7e]/.test(a))) {
+export async function sendWithSession(config: AppConfig, main: string, key: SessionKey, pkg: string, func: string, args: string[], gas = MOVE_GAS): Promise<SendResult> {
+  if (!isPackagePath(pkg) || !/^[A-Z][A-Za-z]{0,30}$/.test(func) || args.some((a) => a.length > 128 || /[^\x20-\x7e]/.test(a))) {
     return { ok: false, message: "That move cannot be sent.", retry: "" };
   }
-  const call: Call = { caller: main, pkgPath: hall, func, args };
-  let result = await broadcastOnce(config, main, key, call, await readGasPrice(config));
-  if (!result.ok && result.retry) result = await broadcastOnce(config, main, key, call, await readGasPrice(config));
+  const call: Call = { caller: main, pkgPath: pkg, func, args };
+  let result = await broadcastOnce(config, main, key, call, await readGasPrice(config), gas);
+  if (!result.ok && result.retry) result = await broadcastOnce(config, main, key, call, await readGasPrice(config), gas);
   return result;
 }
 
@@ -180,15 +194,15 @@ function judge(response: AdenaResponse): RegisterResult {
   return { kind: "problem", message: "The wallet did not return a transaction hash.", rejected: false };
 }
 
-/** One Adena approval: register `key` for `hall` only, for six hours, with the 120-move cap. */
-export async function registerSession(client: AdenaClient, config: AppConfig, main: string, key: SessionKey, hall: string, price: GasPrice, blockTime: number): Promise<RegisterResult & { expiresAt: number; spendLimit: string }> {
+/** One Adena approval: register `key` for the scope's realms only, for six hours, with the 120-move cap. */
+export async function registerSession(client: AdenaClient, config: AppConfig, main: string, key: SessionKey, scope: KeyScope, price: GasPrice, blockTime: number): Promise<RegisterResult & { expiresAt: number; spendLimit: string }> {
   const expiresAt = blockTime + SESSION_SECONDS;
   const spendLimit = capFor(price);
   const current = await accountOn(client, config.chainId);
   if (!("address" in current)) return { kind: "problem", message: current.kind === "wrongNetwork" ? `Adena is on ${current.chainId}. Switch it to ${config.chainId}.` : "Connect the wallet for this seat.", rejected: false, expiresAt, spendLimit };
   if (current.address !== main) return { kind: "problem", message: "The active wallet changed. Reconnect the wallet for this seat.", rejected: false, expiresAt, spendLimit };
   if (!client.rawContract) return { kind: "unsupported", expiresAt, spendLimit };
-  const message = createSessionMessage({ main, pub: key.pub, hall, expiresAt, spendLimit });
+  const message = createSessionMessage({ main, pub: key.pub, paths: scope.paths, expiresAt, spendLimit });
   const response = await client.rawContract({ messages: [message], gasFee: Number(feeFor(10_000_000, price)), gasWanted: 10_000_000, memo: "" });
   return { ...judge(response), expiresAt, spendLimit };
 }

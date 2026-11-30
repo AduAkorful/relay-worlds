@@ -194,14 +194,14 @@ export type SessionMessage = {
   };
 };
 
-export function createSessionMessage(input: { main: string; pub: Uint8Array; hall: string; expiresAt: number; spendLimit: string }): SessionMessage {
+export function createSessionMessage(input: { main: string; pub: Uint8Array; paths: string[]; expiresAt: number; spendLimit: string }): SessionMessage {
   return {
     type: "/auth.m_create_session",
     value: {
       creator: input.main,
       session_key: { type_url: KEY_TYPE, value: encodedKey(input.pub) },
       expires_at: String(input.expiresAt),
-      allow_paths: [`vm/exec:${input.hall}`],
+      allow_paths: input.paths.map((path) => `vm/exec:${path}`),
       spend_limit: input.spendLimit,
       spend_period: "86400",
     },

@@ -58,8 +58,6 @@
   .hero-duel { order: -1; min-height: 300px; }
 }
 
-.ready-hall p + p, .ready-hall p + .flame-button { margin-top: 10px; }
-.ready-hall-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 
 /* The hall: the board tilted back like the playtest's floor, figures standing up off it. */
 .duel-hall { display: grid; gap: 18px; }

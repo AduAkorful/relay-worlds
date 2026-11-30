@@ -1,4 +1,4 @@
-// The page's session key for one wallet on one Duel hall.
+// The page's session key for one wallet on one world's realms.
 // The secret is raw bytes in IndexedDB: WebCrypto has no secp256k1, so it cannot be a
 // non-extractable key. Whoever can read this browser's storage can sign as the session
 // until it expires or is revoked. It never goes into a URL, a log or a request.
@@ -20,9 +20,9 @@ export function sessionFromSecret(secret: Uint8Array): SessionKey {
   return { secret, pub, address: addressOf(pub) };
 }
 
-/** One key per chain, main wallet and hall. */
-export function storeName(chainId: string, main: string, hall: string): string {
-  return `${chainId}|${main}|${hall}`;
+/** One key per chain, main wallet and set of realms (comma-joined, so one realm reads as before). */
+export function storeName(chainId: string, main: string, realms: string): string {
+  return `${chainId}|${main}|${realms}`;
 }
 
 const DB = "relay-worlds-session";
