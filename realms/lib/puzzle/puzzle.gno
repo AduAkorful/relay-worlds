@@ -6,7 +6,8 @@
 // once the word is known, which is at the code solve.
 // A chain link holds when SHA-256(revealed) equals the hash the realm already stores.
 //
-// The byte layout is the contract shared with realms/lib/puzzle/port/generate.ts.
+// The byte layout is the contract shared with the player app's port, frontend/src/lantern/generate.ts,
+// held to fixtures.json by both test suites.
 package puzzle
 
 import (

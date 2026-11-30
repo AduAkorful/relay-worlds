@@ -53,9 +53,6 @@ for pkg in lobby record signal switch_room vault hub bonus; do
   (cd "$work/generated/templatecheck/$pkg" && "$GNO" test .)
 done
 
-echo '== puzzle fixtures'
-node --experimental-strip-types "$repo/realms/lib/puzzle/port/check-fixtures.mjs"
-
 # Orchard and the Duel are generated here whether or not realms/worlds.conf lists them,
 # so their floor rooms and the shared rooms they drive stay tested.
 for kind in orchard duel; do
