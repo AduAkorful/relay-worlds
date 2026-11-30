@@ -1,6 +1,6 @@
 # Testing Relay Worlds
 
-There are three layers of checks. CI runs the first two on every push and pull request.
+There are three layers of checks. CI (`.github/workflows/ci.yml`) runs all three on every push to `main` and every pull request: the realm tests and the player app first, then the signed plays of each world on gnodev. The pinned gno, gnodev and gnokey binaries are checked against the release checksums (`.github/actions/gno-toolchain`).
 
 ## Realm unit tests
 
@@ -39,14 +39,25 @@ npm test
 npm run build
 ```
 
-Vitest covers configuration, the chain decoders (directory, progress, results, boards, tiers, the Duel's board and Orchard's hillside), Adena responses and transaction receipts, the session-key signer, the floor keys, the three rules ports against their realm fixtures, the Orchard layout and preview sentences, and each world's presentation module. `bounds.test.ts` keeps the app from importing outside `frontend/`.
+Vitest covers configuration, the chain decoders (directory, progress, results, boards, tiers, the Duel's board and Orchard's hillside), Adena responses and transaction receipts, the session-key signer, the floor keys, the three rules ports against their realm fixtures, the Orchard layout and preview sentences, and each world's presentation module. The sound tests cover which music state each run, board and hillside gives, bar timing, and that every stem, stinger and effect the app plays exists in both formats. `bounds.test.ts` keeps the app from importing outside `frontend/`.
+
+## Rebuilding the score
+
+The music and effects are generated, not recorded. After changing `frontend/sound-src/`, rebuild them with ffmpeg (with libvorbis) installed:
+
+```bash
+cd frontend
+node sound-src/score.mjs
+```
+
+It writes `public/audio/score/` and `src/sound/manifest.ts`, and takes about three and a half minutes. `node sound-src/score.mjs lantern` rebuilds one style. The output is deterministic, so an unchanged source writes the same files.
 
 ## Signed local plays
 
-`scripts/play-lantern` starts a fresh local node and plays the Lantern bundle: ranked Gentle finishes on separate Split and Open boards, a ranked standard bank, a failed standard run, and a self-invite refusal. The player keys are generated for that run and are not committed.
+`scripts/play-lantern` starts a fresh local node and plays the Lantern bundle: ranked Gentle finishes on separate Split and Open boards, a ranked standard bank, a failed standard run, a self-invite refusal, and open seats: a coded split seat refused with a wrong code and to Player A, then taken from its code and played through floor 1, and a public seat listed, withdrawn and refused. It then registers one session key per wallet for the signal room, the switch room and the vault, and plays a Standard floor on those keys with the app's own signer: a recorded miss, the code, the switches, a hint, the bank from both seats and the vault. A session key calling the Lobby or the guest room, or signing for the other player, is refused. The player keys are generated for that run and are not committed.
 
-`scripts/play-duel` starts a fresh local node with a generated Duel world and plays three games on session keys, signed with the player app's own signer: a mate, a refused late move and a time claim, and an agreed draw. It then records each verdict at the door and enters the guest room. Every move is checked first by the app's rules port, and the hall's move text and position must match it. The session keys exist only in the script's memory.
+`scripts/play-duel` starts a fresh local node with a generated Duel world and plays three games on session keys, signed with the player app's own signer: a mate, a refused late move and a time claim, and an agreed draw. It then records each verdict at the door, enters the guest room, and checks a public open seat taken by Player B. Every move is checked first by the app's rules port, and the hall's move text and position must match it. The session keys exist only in the script's memory.
 
-`scripts/play-orchard` starts a fresh local node with a generated Orchard world (its line is written by the script, as in `scripts/test-realms`, because Orchard is not in `realms/worlds.conf`). It checks the self-invite, split-run, out-of-turn, outsider, packet, planted-mound and early-settle refusals, then plants a Gentle hillside to the harvest. Each planting is chosen with the player app's rules port, and the next `Hillside` read must match the port's gain, harvest, season report and every mound's yield. It then opens the door, checks the record's points and the board, enters the guest room for both seats, and ends a Hard hillside on its block budget. Every read goes through the app's own decoders.
+`scripts/play-orchard` starts a fresh local node with a generated Orchard world (its line is written by the script, as in `scripts/test-realms`, because Orchard is not in `realms/worlds.conf`). It checks the self-invite, split-run, out-of-turn, outsider, packet, planted-mound and early-settle refusals, then plants a Gentle hillside to the harvest. Each planting is chosen with the player app's rules port, and the next `Hillside` read must match the port's gain, harvest, season report and every mound's yield. It then opens the door, checks the record's points and the board, enters the guest room for both seats, ends a Hard hillside on its block budget, and checks a public open seat taken by Player B. Last, it registers one session key per wallet for the hillside and the door, plants a whole Gentle hillside and records the harvest on those keys, and checks that a key cannot call the Lobby or the guest room, or plant for the other player. Every read goes through the app's own decoders.
 
 Set `PILOT_PAIRS=5` to add four disposable pairs to the normal signed play. The JSON report includes per-transaction gas usage and the largest decoded response in bytes for each query method. This measures a small local workload. Onyx wallet gas estimation and public traffic are checked separately.

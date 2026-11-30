@@ -2,11 +2,13 @@
 
 Relay Worlds is a set of two-player games built from independently deployed Gno realms. Each world plays differently. Lantern is a descent of floors: each floor is a code and then a switch order. Orchard is one open floor: a hillside both players plant over eight seasons. The Duel is one game of chess, the two seats against each other, with a move clock. The door records one result, and a guest room reads that result from a stable record.
 
-The packages that will be deployed are the worlds in `realms/worlds.conf`, the shared libraries under `realms/lib/`, and the directory under `realms/directory/`. `scripts/prepare-realms` writes them into `deploy/onyx/`. Nothing in that bundle is uploaded. The React player app plays every world the directory lists.
+The packages that will be deployed are the worlds in `realms/worlds.conf`, the shared libraries under `realms/lib/`, the directory under `realms/directory/`, and the names realm under `realms/names/`. `scripts/prepare-realms` writes them into `deploy/onyx/`. Nothing in that bundle is uploaded. The React player app plays every world the directory lists.
 
 ## Player flow
 
 1. **Start a run.** Player A chooses Gentle, Standard, or Hard, and whether the clue is split. Hard keeps the clue split. Player A invites Player B. The Lobby stores the tier, the split, the create height, and Player A's public key on a split run. Player B accepts. That call stores Player B's key and the chain anchor, and the chain head starts there. An open run stores the public open key and takes no player key.
+
+   Player A can instead post an open seat (`PostSeat`): seat B goes to the first other wallet that calls `TakeSeat`. A seat may carry the SHA-256 of a code that only the invite link holds, and `TakeSeat` checks the code. A seat with no code is public, and `OpenSeats` lists it until someone takes it. `WithdrawRun` lets Player A close an invitation or a seat nobody has taken. `OpenSeat(runID)` tells an open seat and a withdrawal apart.
 2. **Play a floor.** Odd floors give the code to Player A and the switches to Player B. Even floors swap the seats. A wrong word or switch order is stored as a miss and returned in the realm's sentence. A wrong floor key is refused and does not count. The switch order is created when the code is solved. Using the last try, or passing the floor's block budget, ends the run. The call that records the ending returns, so the record can commit. A later call refuses the run.
 3. **Bank or continue.** Between floors, either seat can propose a bank. The other seat confirms. A code miss or a solved code cancels a proposal. A hint does not. Confirmation seals the run. The rooms then refuse another floor.
 4. **Open the door.** Either seat opens the door after a confirmed bank or after the last floor. The door writes one result to the record: `banked`, `finished`, or, on the first member call after an ending, `failed`.
@@ -37,6 +39,8 @@ Shared libraries live at `gno.land/p/<publisher>/relay_worlds/{run,puzzle,tier,p
 | Orchard hillside | The mounds, the garden, both pouches, the almanac, and the harvest | Orchard Lobby, the hillside library |
 | Duel hall | The game, the move clock, draw offers, and the result | Duel Lobby, the chess library |
 | Bonus Room | Its own unlocks, under a separate publisher | Directory, record |
+
+The names realm gives every wallet one random, unique player name, such as "Amber Heron 4271", the first time a Lobby sees it. Nobody chooses a name and it never changes, so each name on a board is one player in every world. The Lobby, hub, record and door pages show names, and the app reads them in batches with `NamesOf`. Player A and Player B stay the game's roles.
 
 The directory lists worlds and guest rooms. A guest room registers itself. The record does not list guest rooms, and only an allowlisted door path can write a result. The operator is the publisher address in the package path.
 
@@ -80,12 +84,17 @@ The reference room is `realms/lantern/bonus`. It deploys under its own publisher
 
 `frontend/` is the player app, in React and TypeScript. The chain is the only game state: the app reads the directory, a world's Lobby `Tiers()`, the hub's format 3 `Progress`, and the record, and signs each move through the injected Adena wallet. Every signing action also offers a prefilled gnoweb form. It refuses a node whose chain ID is not the configured one, and has no fallback network.
 
-- **Shell.** The hub, a world page with its board, a run page, My runs (paginated `RunsOf` and `IncomingOf`), and How to play. A run page shows the rail of rooms, the seat marked for the connected wallet, and motion only after a chain read shows a change. Sound stays off until the top-bar button.
+- **Shell.** The hub, a world page with its board, a run page, My runs (paginated `RunsOf` and `IncomingOf`), and How to play. A run page shows the rail of rooms, the seat marked for the connected wallet, and motion only after a chain read shows a change. Sound is off until the player turns it on, from a one-time offer or the top-bar panel.
 - **Worlds.** Each world has a presentation module in `src/worlds/` (palette, rooms, baton, hero art, finale, epigraphs, How to play) and its game in its own folder. A directory world with no module is shown as coming soon.
-  - **Lantern** (`src/lantern/`): the code and switch rooms, hints, the bank, rekey and settle. A split floor is generated in the browser from the pair secret when the puzzle version matches; an open floor reads `GetClue`. Floor keys are X25519 and stay in IndexedDB.
-  - **Orchard** (`src/orchard/`): the hillside drawn in depth from `Hillside`, the almanac, the pouch, a preview of what a planting grows from the rules port, one Adena popup per `Plant`, the budget and `Settle`, and a season-by-season replay of a finished hillside.
+  - **Lantern** (`src/lantern/`): the code and switch rooms, hints, the bank, rekey and settle. A split floor is generated in the browser from the pair secret when the puzzle version matches; an open floor reads `GetClue`. Floor keys are X25519 and stay in IndexedDB. Moves in the two rooms and the vault can be signed by a session key limited to those three realms, registered with one Adena approval; the Lobby and guest rooms keep their popup.
+  - **Orchard** (`src/orchard/`): the hillside drawn in depth from `Hillside`, the almanac, the pouch, a preview of what a planting grows from the rules port, a session key limited to the hillside and the door (one Adena approval), or an Adena popup per `Plant` without one, the budget and `Settle`, and a season-by-season replay of a finished hillside.
   - **The Duel** (`src/duel/`): the board, the block-time clock, capture fights, draws, resignations and time claims. Moves are signed by a session key limited to the hall, registered with one Adena approval, with a popup fallback.
 - **Rules ports.** `src/lantern/generate.ts`, `src/orchard/rules.ts` and `src/duel/rules.ts` port the realm libraries. Each is checked against fixtures the realm library writes. They only preview or check a move before it is signed; the chain decides.
+- **Sound.** An original folk score and sound effects, synthesized by `frontend/sound-src/score.mjs` into `public/audio/score/` (Ogg Vorbis, and AAC for Safari).
+  - **Music:** each world has its own looping layers, and the main page has a storybook opening followed by a quiet bed. `src/sound/states.ts` picks a state from the run's progress, the Duel's board or Orchard's hillside, and `src/sound/mix.ts` says which layers play in it. Changes land on the next bar.
+  - **Effects:** stingers in each world's key play when a chain read shows the change (a miss, a solved code, a planting, a capture, a win, the partner's move). Touch sounds play under the player's own hand. The signing sheet plays a quill when a move is sent and a seal when it is recorded.
+  - **Loading:** nothing loads before sound is on, and then only the current style's files. The turn bell still rings in a hidden tab, while the music rests.
+  - The score only reflects what the chain shows. It decides nothing.
 - **Guest rooms.** Native signing into a guest room requires its exact path in `VITE_REVIEWED_GUEST_PATHS`. Other listed rooms link to gnoweb.
 
 ## Realm pages on gnoweb
@@ -115,7 +124,9 @@ Buttons open the realm's prefilled `$help` form. A split Lantern run's moves nee
 | `scripts/play-lantern`, `play-duel`, `play-orchard` | Signed plays of each world on a fresh local `gnodev`, through the player app's own code |
 | `deploy/onyx/` | The generated bundle. Not uploaded |
 | `frontend/src/chain/` | Chain reads and their strict decoders |
-| `frontend/src/wallet/`, `session/`, `keys/` | Adena signing and pending transactions, the Duel's session keys, Lantern's floor keys |
+| `frontend/src/wallet/`, `session/`, `keys/` | Adena signing and pending transactions, session keys for each world (`session/scope.ts` names the realms each world's key may call), Lantern's floor keys |
 | `frontend/src/lantern/`, `orchard/`, `duel/` | Each world's game screen, rules port and words |
 | `frontend/src/worlds/` | Each world's presentation module and the registry |
 | `frontend/src/pages/`, `ui/` | Routes, and the shell's shared components |
+| `frontend/src/sound/` | The score's player, its mix table, which music each page plays, and the generated manifest |
+| `frontend/sound-src/` | The synthesizer that writes the score and effects (`score.mjs`), and the audition sketches |

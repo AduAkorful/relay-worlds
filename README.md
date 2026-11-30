@@ -8,6 +8,8 @@ Relay Worlds is a set of two-player games built from independently deployed Gno.
 
 A guest room reads each result from the world's record. The React app reads the directory, plays every listed world, signs with Adena, and lists a wallet's runs, each tier's board, how to play, and a share link. The design is in [docs/architecture.md](docs/architecture.md).
 
+The music and sound effects are original. They are synthesized in code from folk instruments (harp, lute, whistle, hurdy-gurdy, frame drum, bells), with no samples or stock audio, by [`frontend/sound-src/score.mjs`](frontend/sound-src/score.mjs).
+
 ## Status
 
 | | |

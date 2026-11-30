@@ -4,7 +4,7 @@ This guide covers the release bundle and adding a world. Nothing in it is upload
 
 ## Prepare the bundle
 
-`scripts/prepare-realms` copies the libraries and the directory into a new directory, then writes each world in [`realms/worlds.conf`](../realms/worlds.conf). The shared rooms come from `realms/lantern`. A world's kind chooses its floor rooms. It rewrites the local test publishers to the two addresses you pass. The Bonus Room publisher must be a different address. No wallet credentials enter the source.
+`scripts/prepare-realms` copies the libraries, the directory and the names realm into a new directory, then writes each world in [`realms/worlds.conf`](../realms/worlds.conf). The shared rooms come from `realms/lantern`. A world's kind chooses its floor rooms. It rewrites the local test publishers to the two addresses you pass. The Bonus Room publisher must be a different address. No wallet credentials enter the source.
 
 ```bash
 scripts/prepare-realms <publisher> <new-output-directory> <bonus-publisher>
@@ -12,7 +12,7 @@ scripts/prepare-realms <publisher> <new-output-directory> <bonus-publisher>
 
 The committed bundle is [`deploy/onyx/`](../deploy/onyx). `scripts/test-realms` regenerates it in a temporary directory and fails if the committed files differ. It also lints that copy.
 
-Deploy libraries before the realms that import them, then the directory, each world's Lobby and record, its floor rooms, its door, its Run Hub, and its Bonus Room. A kind's library, such as Orchard's hillside or the Duel's chess rules, comes before that world's Lobby.
+Deploy libraries before the realms that import them, then the directory and the names realm, each world's Lobby and record, its floor rooms, its door, its Run Hub, and its Bonus Room. A kind's library, such as Orchard's hillside or the Duel's chess rules, comes before that world's Lobby.
 
 The earlier Lobby v1 and Signal Room v1 uploads are unused. Do not upload them again.
 
