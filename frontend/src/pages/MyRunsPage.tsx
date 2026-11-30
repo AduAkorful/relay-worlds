@@ -3,6 +3,7 @@ import { Epigraph, platformEpigraphs } from "../ui/Epigraph";
 import { useCatalog } from "../chain/catalog";
 import type { AppConfig } from "../config";
 import { NodeBanner } from "../ui/NodeBanner";
+import { useScore } from "../sound/sound";
 import { RunRow } from "../ui/RunRow";
 import { SigningSheet } from "../ui/SigningSheet";
 import { TopBar } from "../ui/Chrome";
@@ -11,6 +12,7 @@ import { dismissTx, usePending } from "../wallet/watch";
 import { useMyRuns } from "./useMyRuns";
 
 export function MyRunsPage({ config }: { config: AppConfig }) {
+  useScore("hub", "bed");
   const catalog = useCatalog(config);
   const account = useAccount(config);
   const address = account.wallet.kind === "connected" ? account.wallet.address : "";

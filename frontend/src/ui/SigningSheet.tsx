@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AccountSheet } from "../wallet/account";
 import { actionLabel } from "../wallet/actions";
+import { cue, effect } from "../sound/sound";
 
 export type TxSheet =
   | { stage: "confirm"; title: string; facts: [string, string][]; busy: boolean; fallback: string; onSign: () => void; signLabel?: string }
@@ -24,6 +25,15 @@ export function SigningSheet({ chainId, account, tx, onDismiss, onSwitch }: Shee
   const tracked = tx?.stage === "broadcast" || tx?.stage === "unknown" ? tx : null;
   const hidden = Boolean(!account && tracked && hiddenHash === tracked.hash);
   const open = Boolean(account ?? tx) && !hidden;
+  const lastStage = useRef(tx?.stage ?? "");
+  useEffect(() => {
+    const stage = tx?.stage ?? "";
+    if (stage === lastStage.current) return;
+    lastStage.current = stage;
+    if (stage === "broadcast") effect("quill");
+    else if (stage === "confirmed") effect("seal");
+    else if (stage === "rejected" || stage === "failed") cue("refuse");
+  }, [tx?.stage]);
 
   useEffect(() => {
     const dialog = ref.current;

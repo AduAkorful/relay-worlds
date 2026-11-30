@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { setSoundEnabled, useSound } from "../sound/sound";
+import { SoundButton } from "./SoundPanel";
 import { Baton, useWorld } from "../worlds/context";
+import { PlayerName } from "./PlayerName";
 
 export type Seat = "a" | "b" | "spectator";
 
@@ -41,8 +42,6 @@ type WalletHandlers = {
 
 export function TopBar({ seat, runId, inWorld = false, showBaton = true, children, wallet, onConnect, onDisconnect }: { seat?: Seat; runId?: string; inWorld?: boolean; showBaton?: boolean; children?: ReactNode } & WalletHandlers) {
   const world = useWorld();
-  const sound = useSound();
-  const soundLabel = sound ? "Sound is on. Turn off sound" : "Sound is off. Turn on sound";
   return (
     <header className="topbar">
       <a className="brand" href="/" aria-label="Relay Worlds home">
@@ -64,12 +63,7 @@ export function TopBar({ seat, runId, inWorld = false, showBaton = true, childre
       <div className="topbar-tools">
         <a className="topbar-link" href="/how-to-play" aria-current={window.location.pathname === "/how-to-play" ? "page" : undefined}>How to play</a>
         {children}
-        <button type="button" className="icon-button" aria-pressed={sound} aria-label={soundLabel} title={soundLabel} onClick={() => setSoundEnabled(!sound)}>
-          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" />
-            {sound ? <path d="M16 9a5 5 0 0 1 0 6M18.5 7a8 8 0 0 1 0 10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /> : <path d="M17 9l4 6M21 9l-4 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />}
-          </svg>
-        </button>
+        <SoundButton />
         <WalletChip seat={seat} wallet={wallet} onConnect={onConnect} onDisconnect={onDisconnect} />
       </div>
     </header>
@@ -106,7 +100,7 @@ export function WalletChip({ wallet, onConnect, onDisconnect }: { seat?: Seat } 
       <div className="wallet-wrap" ref={wrapRef}>
         <button type="button" className="wallet-chip" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen((value) => !value)}>
           <span className={`wallet-dot ${wallet.warnNetwork ? "is-warn" : ""}`} title={wallet.warnNetwork ? "The wallet is on another network" : undefined} />
-          <span className="mono">{shortAddress(wallet.address)}</span>
+          <PlayerName address={wallet.address} />
           <span className="wallet-role">{wallet.role}</span>
         </button>
         {open && (

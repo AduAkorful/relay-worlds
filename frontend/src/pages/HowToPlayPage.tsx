@@ -3,6 +3,7 @@ import { Epigraph, platformEpigraphs } from "../ui/Epigraph";
 import { useCatalog } from "../chain/catalog";
 import type { AppConfig } from "../config";
 import { NodeBanner } from "../ui/NodeBanner";
+import { useScore } from "../sound/sound";
 import { SigningSheet } from "../ui/SigningSheet";
 import { TopBar } from "../ui/Chrome";
 import { useAccount } from "../wallet/account";
@@ -12,6 +13,7 @@ import { presentationFor } from "../worlds/registry";
 import { SampleFloor } from "./SampleFloor";
 
 export function HowToPlayPage({ config }: { config: AppConfig }) {
+  useScore("hub", "bed");
   const catalog = useCatalog(config);
   const account = useAccount(config);
   const address = account.wallet.kind === "connected" ? account.wallet.address : "";
@@ -21,12 +23,19 @@ export function HowToPlayPage({ config }: { config: AppConfig }) {
     const world = presentationFor(entry.id);
     return world ? [{ ...world, name: entry.name }] : [];
   });
-  const [worldId, setWorldId] = useState("");
+  const [worldId, setWorldId] = useState(() => new URLSearchParams(window.location.search).get("world") ?? "");
   const world = teaching.find((item) => item.id === worldId) ?? teaching[0];
   const Art = world ? clueArtFor(world) : null;
   const Teach = world?.teach;
 
   useEffect(() => { document.title = "How to play · Relay Worlds"; }, []);
+
+  function choose(id: string) {
+    setWorldId(id);
+    const url = new URL(window.location.href);
+    url.searchParams.set("world", id);
+    window.history.replaceState(null, "", url);
+  }
 
   return (
     <div className="app-shell hub prose-page">
@@ -58,7 +67,7 @@ export function HowToPlayPage({ config }: { config: AppConfig }) {
           {world && teaching.length > 1 && (
             <div className="segmented" role="tablist" aria-label="World">
               {teaching.map((item) => (
-                <button key={item.id} type="button" role="tab" aria-selected={item.id === world.id} onClick={() => setWorldId(item.id)}>{item.name}</button>
+                <button key={item.id} type="button" role="tab" aria-selected={item.id === world.id} onClick={() => choose(item.id)}>{item.name}</button>
               ))}
             </div>
           )}

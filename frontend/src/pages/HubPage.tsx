@@ -1,3 +1,4 @@
+import { packageLink } from "../gno";
 import { useEffect, useState } from "react";
 import { Epigraph, platformEpigraphs } from "../ui/Epigraph";
 import type { FormEvent } from "react";
@@ -9,6 +10,8 @@ import { RelayMark, TopBar } from "../ui/Chrome";
 import { roomNumeral } from "../ui/RoomHeading";
 import { RunRow } from "../ui/RunRow";
 import { NodeBanner } from "../ui/NodeBanner";
+import { SoundOffer } from "../ui/SoundPanel";
+import { useScore } from "../sound/sound";
 import { SigningSheet } from "../ui/SigningSheet";
 import { useAccount } from "../wallet/account";
 import { dismissTx, usePending } from "../wallet/watch";
@@ -37,6 +40,7 @@ export function HubPage({ config }: { config: AppConfig }) {
   const nodeDown = health.down;
 
   useEffect(() => { document.title = "Relay Worlds"; }, []);
+  useScore("hub", "bed");
 
   function rejoin(event: FormEvent) {
     event.preventDefault();
@@ -52,6 +56,7 @@ export function HubPage({ config }: { config: AppConfig }) {
     <div className="app-shell hub">
       <TopBar wallet={account.wallet} onConnect={account.connect} onDisconnect={account.disconnect} />
       <NodeBanner config={config} />
+      <SoundOffer />
       <main className={nodeDown ? "is-stale" : undefined}>
         <section className="title-page" aria-labelledby="title-name">
           <RelayMark size={132} lit />
@@ -154,7 +159,7 @@ export function HubPage({ config }: { config: AppConfig }) {
           )}
         </section>
       </main>
-      <footer className="site-footer"><span>Relay Worlds</span><span>Built on Gno.land</span></footer>
+      <footer className="site-footer"><span>Relay Worlds</span><a href={packageLink(config, config.directoryPath)} target="_blank" rel="noreferrer">The directory on gnoweb ↗</a><span>Built on Gno.land</span></footer>
       <SigningSheet
         chainId={config.chainId}
         account={account.sheet}

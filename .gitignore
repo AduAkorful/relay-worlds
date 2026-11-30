@@ -8,3 +8,6 @@ frontend/.env.local
 frontend/.env.*.local
 *.tsbuildinfo
 /prototype/
+
+# Rendered sound previews; the generator is source, its output is not.
+/frontend/sound-src/out/

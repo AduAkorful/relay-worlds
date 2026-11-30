@@ -17,11 +17,14 @@ import { apply, checkMove, fromFen, legalMoves, needsPromotion, squareName, squa
 import { makeVoice, type Line, type VoiceKind } from "./voices";
 import { ARMY_NAME, endingLine } from "./words";
 import { sendWithSession } from "../session/chain";
-import { useHallSession } from "../session/useHallSession";
-import { ReadyHall } from "./ReadyHall";
+import { useSession } from "../session/useSession";
+import { duelScope } from "../session/scope";
+import { ReadySession } from "../ui/ReadySession";
 import type { TxSheet } from "../ui/SigningSheet";
 import { browserAdena, sendCall } from "../wallet/adena";
 import { hasOutstanding, remember } from "../wallet/watch";
+import { cue, effect, touch, useScore } from "../sound/sound";
+import { duelState } from "../sound/states";
 
 type Props = {
   config: AppConfig;
@@ -34,6 +37,11 @@ type Props = {
   onSheet: (sheet: TxSheet | null) => void;
   /** Reviewed guest rooms, offered once the verdict is recorded. */
   guests: GuestRoom[];
+  /**
+   * Practice on one screen: the board comes from the page, and moves go to `play`, which
+   * returns the hall's refusal or "". Nothing is signed, and the chain-only parts are hidden.
+   */
+  practice?: { board: DuelBoard; play: (func: string, args: string[]) => string };
 };
 
 type Chronicle = { key: string; text: string; voice?: string };
@@ -101,7 +109,7 @@ export function replayPositions(moves: { uci: string }[]): string[] | null {
 
 const mmss = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
-export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, onConnect, onSheet, guests }: Props) {
+export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, onConnect, onSheet, guests, practice }: Props) {
   const paths = useMemo(() => duelPaths(lobby), [lobby]);
   const detail = progress.floors[0]?.detail ?? "";
   const parsed = useMemo(() => {
@@ -111,11 +119,13 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
       return { board: null, error: error instanceof Error ? error.message : "The board could not be read." };
     }
   }, [detail]);
-  const board = parsed.board;
+  const board = practice ? practice.board : parsed.board;
   const readAt = useMemo(() => Date.now(), [detail]); // eslint-disable-line react-hooks/exhaustive-deps
-  const seat: "a" | "b" | "" = address === progress.seats.a ? "a" : address === progress.seats.b ? "b" : "";
-  const flipped = seat === "b";
-  const hall = useHallSession(config, seat ? address : "", paths?.hall ?? "");
+  // In practice the screen plays whichever seat is to move.
+  const seat: "a" | "b" | "" = practice ? practice.board.seat || "a" : !address ? "" : address === progress.seats.a ? "a" : address === progress.seats.b ? "b" : "";
+  const flipped = !practice && seat === "b";
+  const scope = useMemo(() => (practice || !paths ? null : duelScope(paths)), [practice, paths]);
+  const hall = useSession(config, !practice && seat ? address : "", scope);
   const voice = useMemo(() => makeVoice(), []);
   const enteredAll = useEnteredGuests(config, guests, lobby, progress.runId, progress.stage === "guest" || progress.stage === "complete");
 
@@ -133,6 +143,8 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
   const [replay, setReplay] = useState<number | null>(null);
   const stepping = useRef(false);
   const spoken = useRef(new Set<string>());
+  const verdictPlayed = useRef(false);
+  const heard = useRef(false);
   const lineCount = useRef(0);
 
   /** Adds a chronicle line once. A key already in the list is skipped, so a replayed read cannot repeat it. */
@@ -170,6 +182,11 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
   function announce(read: DuelBoard, pos: Pos) {
     const result = read.result;
     if (!result) return;
+    // The verdict's music plays once, on the first read that carries it.
+    if (!verdictPlayed.current) {
+      verdictPlayed.current = true;
+      if (heard.current) cue(result.winner === "a" ? "win-a" : result.winner === "b" ? "win-b" : "draw");
+    }
     const loser = result.winner === "a" ? "b" : "a";
     if (result.how === "mate") { king(pos, loser, "mateLose", "end-lose"); king(pos, result.winner as "a" | "b", "mateWin", "end-win"); }
     else if (result.how === "time") king(pos, result.winner as "a" | "b", "timeWin", "end-win");
@@ -187,6 +204,9 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
     if (!prevTarget) {
       target.current = next;
       setShown(next);
+      // A game that was already over when the page opened is not announced with music.
+      if (board.result) verdictPlayed.current = true;
+      heard.current = true;
       if (board.moves.length === 0) speak(null, voice("start", "w"), "a", "start");
       return;
     }
@@ -210,6 +230,8 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
         await new Promise((resolve) => setTimeout(resolve, 40));
         if (cancelled || !boardEl.current) return;
         settle(boardEl.current);
+        effect(plan.victim ? "steel" : "place");
+        if (added.uci.length === 5) cue("promote");
         const mover = sideSeat(prev.turn);
         const other = mover === "a" ? "b" : "a";
         if (plan.victim) speak(plan.victim.at, voice(plan.victim.kind, "cry"), other, `cry-${n}`);
@@ -234,7 +256,8 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
       setShown(next);
       const after = fromFen(board.fen);
       if (!after) return;
-      if (board.check && !board.result) king(after, sideSeat(after.turn), "check", `check-${n}`);
+      if (board.check && !board.result) { king(after, sideSeat(after.turn), "check", `check-${n}`); cue("check"); }
+      else if (!practice && seat && board.seat === seat && !board.result) cue("turn");
       for (const side of ["a", "b"] as const) {
         const own = side === "a" ? /[PNBRQ]/ : /[pnbrq]/;
         if (!own.test(after.board.join(""))) king(after, side, "alone", `alone-${side}`);
@@ -267,8 +290,10 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
   }, [clock?.phase, clock && clock.left < 10]);
 
   const positions = useMemo(() => (board?.result ? replayPositions(board.moves) : null), [board]);
+  // The hall's music follows the board: whose turn it is, check, a clock running out, the end.
+  useScore("duel", board ? duelState(board, clock) : "dawn", 1);
 
-  if (!paths) return <p className="room-line">This world doesn't name its hall.</p>;
+  if (!paths && !practice) return <p className="room-line">This world doesn't name its hall.</p>;
   if (parsed.error) return <p className="field-error" role="alert">{parsed.error}</p>;
   if (!board || !shown) return <p className="chain-status"><span className="chain-dot" />Reading the board…</p>;
 
@@ -312,6 +337,7 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
     const piece = chainPos.board[square]!;
     const mine = piece !== "." && (seat === "a" ? piece === piece.toUpperCase() : piece === piece.toLowerCase());
     if (selected === null || mine) {
+      if (mine && square !== selected) touch("lift");
       setSelected(mine ? square : null);
       return;
     }
@@ -334,13 +360,18 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
 
   /** Signs a hall call: with the session key when it is ready, otherwise through a wallet popup. */
   async function act(func: string, args: string[]): Promise<boolean> {
-    if (!paths) return false;
     setProblem("");
+    if (practice) {
+      const refusal = practice.play(func, args);
+      if (refusal) setProblem(refusal);
+      return !refusal;
+    }
+    if (!paths) return false;
     if (ready && hall.session.key) {
       const result = await sendWithSession(config, address, hall.session.key, paths.hall, func, args);
+      void hall.refresh();
       if (!result.ok) {
         setProblem(result.message);
-        if (/expired|not registered|spend cap|not allowed/i.test(result.message)) void hall.refresh();
         return false;
       }
       return true;
@@ -358,6 +389,7 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
   }
 
   function confirmThen(title: string, func: string, facts: [string, string][]) {
+    if (practice) { void act(func, [run]); return; }
     if (!paths) return;
     const args = { runID: run };
     onSheet({
@@ -398,13 +430,19 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
 
   return (
     <div className="duel-hall">
-      {seat && !board.result && hall.session.status !== "ready" && (
-        <ReadyHall config={config} session={hall.session} nodeDown={nodeDown} onRegister={hall.register} onForget={hall.forget} onSheet={onSheet} onConnect={onConnect} />
+      {!practice && scope && seat && !board.result && (
+        <ReadySession config={config} scope={scope!} without="a slow approval can lose on time" session={hall.session} nodeDown={nodeDown} onRegister={hall.register} onForget={hall.forget} onSheet={onSheet} onConnect={onConnect} />
       )}
       <div className="duel-table">
         <div className="duel-side">
           <div className={`duel-clock${board.result ? " is-over" : clock?.phase === "grace" ? " is-grace" : clock?.phase === "out" ? " is-out" : clock && clock.left < 10 ? " is-low" : ""}`} role="timer" aria-live="off">
-            {board.result ? <b>{endingLine(board)}</b> : (
+            {board.result ? <b>{endingLine(board)}</b> : practice ? (
+              <>
+                <span>{mover} to move{board.check ? " · Check" : ""}</span>
+                <b>Practice</b>
+                <small>No clock in practice. Both seats play on this screen.</small>
+              </>
+            ) : (
               <>
                 <span>{board.seat === seat ? "Your move" : `${mover} to move`}{board.check ? " · Check" : ""}</span>
                 <b>{clock?.phase === "out" ? "Time is up" : clock ? mmss(clock.left) : ""}</b>
@@ -412,13 +450,13 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
               </>
             )}
           </div>
-          {seat && board.result && progress.stage === "finale" && (
+          {!practice && paths && seat && board.result && progress.stage === "finale" && (
             <div className="duel-actions">
               <button className="flame-button" type="button" disabled={nodeDown} onClick={() => signMain(paths.vault, "OpenVault", [run], "Record the verdict", [["Run", run], ["Result", endingLine(board)]], { runID: run })}>Record the verdict</button>
               <p className="half-note">Either of you can record it. It puts both names on the wall.</p>
             </div>
           )}
-          {seat && (progress.stage === "guest" || progress.stage === "complete") && guests.some((guest) => !enteredRooms.has(guest.path)) && (
+          {!practice && seat && (progress.stage === "guest" || progress.stage === "complete") && guests.some((guest) => !enteredRooms.has(guest.path)) && (
             <div className="duel-actions">
               {guests.filter((guest) => !enteredRooms.has(guest.path)).map((guest) => (
                 <button key={guest.path} className="flame-button" type="button" disabled={nodeDown} onClick={() => signMain(guest.path, "Enter", [lobby, run], "Enter the guest room", [["Run", run], ["Room", guest.title || guest.path], ["Publisher", guest.path.split("/")[2] ?? ""], ["Target", guest.path]], { lobby, runID: run })}>Enter {guest.title || "the guest room"}</button>
@@ -430,17 +468,17 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
               {waiting && clock?.claimable && (
                 <button className="flame-button" type="button" disabled={nodeDown} onClick={() => confirmThen("Claim the game on time", "ClaimTime", [["Why", "The move time and the grace have passed."]])}>Claim the game on time</button>
               )}
-              {offerFromOther && <button className="flame-button" type="button" disabled={nodeDown} onClick={() => confirmThen("Accept the draw", "AcceptDraw", [["Result", "A draw"]])}>Accept the draw</button>}
-              {!board.drawOffer && <button className="quiet-button" type="button" disabled={nodeDown} onClick={() => confirmThen("Offer a draw", "OfferDraw", [["Stands until", "Your partner moves or accepts"]])}>Offer a draw</button>}
+              {!practice && offerFromOther && <button className="flame-button" type="button" disabled={nodeDown} onClick={() => confirmThen("Accept the draw", "AcceptDraw", [["Result", "A draw"]])}>Accept the draw</button>}
+              {!practice && !board.drawOffer && <button className="quiet-button" type="button" disabled={nodeDown} onClick={() => confirmThen("Offer a draw", "OfferDraw", [["Stands until", "Your partner moves or accepts"]])}>Offer a draw</button>}
               {board.drawOffer === seat && <p className="half-note">You offered a draw. It stands until your partner moves or accepts.</p>}
               <button className="quiet-button" type="button" disabled={nodeDown} onClick={() => confirmThen("Resign the game", "Resign", [["Result", `${ARMY_NAME[seat === "a" ? "b" : "a"]} wins`]])}>Resign</button>
             </div>
           )}
-          {!ready && seat && !board.result && hall.session.status !== "checking" && (
+          {!practice && !ready && seat && !board.result && hall.session.status !== "checking" && (
             <p className="half-note">Without a session key, each move opens a wallet popup. A slow approval can lose on time.</p>
           )}
           {problem && <p className="field-error" role="alert">{problem}</p>}
-          {pending && <p className="chain-status" role="status"><span className="chain-dot" />Your move is on its way to the chain.</p>}
+          {pending && !practice && <p className="chain-status" role="status"><span className="chain-dot" />Your move is on its way to the chain.</p>}
           {selected !== null && seat && paths && (
             <p className="fallback-note">Or sign a move on <a href={transactionLink(config, paths.hall, "Move", { runID: run, from: squareName(selected) })}>gnoweb</a>.</p>
           )}
@@ -487,7 +525,7 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
           {chronicle.map((item) => <li key={item.key} data-voice={item.voice}>{item.voice ? <q>{item.text}</q> : item.text}</li>)}
         </ul>
       )}
-      <p><a className="fallback-link" href={realmLink(config, paths.hall, run)}>The game on gnoweb</a></p>
+      {paths && !practice && <p><a className="fallback-link" href={realmLink(config, paths.hall, run)}>The game on gnoweb</a></p>}
     </div>
   );
 }

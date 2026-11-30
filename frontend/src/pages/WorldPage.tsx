@@ -5,12 +5,17 @@ import { useCatalog, useGuestRooms } from "../chain/catalog";
 import { useHealth } from "../chain/health";
 import type { AppConfig } from "../config";
 import { GuestShelf } from "../ui/GuestShelf";
+import { OpenSeatsList } from "../ui/OpenSeatsList";
 import { DuelStandings } from "../duel/DuelStandings";
 import { Leaderboard } from "../ui/Leaderboard";
 import { NodeBanner } from "../ui/NodeBanner";
+import { SoundOffer } from "../ui/SoundPanel";
+import { useScore } from "../sound/sound";
+import { styleFor } from "../sound/states";
 import { TopBar } from "../ui/Chrome";
 import { StartRun } from "./StartRun";
 import { useAccount } from "../wallet/account";
+import { packageLink } from "../gno";
 import { WorldScope } from "../worlds/context";
 import { presentationFor } from "../worlds/registry";
 import type { World } from "../worlds/types";
@@ -69,6 +74,8 @@ function Retired({ name, world, config, lobby, record }: { name: string; world: 
 function WorldLive({ config, world, lobby, record, retired }: { config: AppConfig; world: World; lobby: string; record: string; retired: boolean }) {
   const health = useHealth(config);
   const guests = useGuestRooms(config, world.id);
+  // The world's own music, heard as if through the door: nobody is playing yet.
+  useScore(styleFor(world.kind), "waiting");
   const [number, setNumber] = useState("");
   const [invalid, setInvalid] = useState(false);
   const account = useAccount(config);
@@ -88,6 +95,7 @@ function WorldLive({ config, world, lobby, record, retired }: { config: AppConfi
   return (
     <WorldScope world={world} className="app-shell landing">
       <NodeBanner config={config} />
+      <SoundOffer />
       {retired && <p className="node-banner" role="status">This world is retired in the app. Existing runs and direct realm calls remain available.</p>}
       <TopBar inWorld wallet={account.wallet} onConnect={account.connect} onDisconnect={account.disconnect} />
       <main className={nodeDown ? "is-stale" : undefined}>
@@ -101,11 +109,9 @@ function WorldLive({ config, world, lobby, record, retired }: { config: AppConfi
             ) : world.kind === "orchard" ? (
               <p className="hero-lede">{world.tagline} Every tree is a transaction, and the chain counts the harvest.</p>
             ) : (
-              <>
-                <p className="hero-lede">{world.tagline} Each of you holds the {world.batonNoun} for your own room, and the chain confirms every handoff.</p>
-                <p><a className="quiet-button" href="/how-to-play#sample">Try a sample floor</a></p>
-              </>
+              <p className="hero-lede">{world.tagline} Each of you holds the {world.batonNoun} for your own room, and the chain confirms every handoff.</p>
             )}
+            <p><a className="quiet-button" href={`/w/${world.id}/practice`}>Practise with no wallet</a></p>
             <div className="start-card">
               <div className="start-step">
                 <span className="eyebrow">Start a run</span>
@@ -148,7 +154,13 @@ function WorldLive({ config, world, lobby, record, retired }: { config: AppConfi
             : world.kind === "orchard"
               ? "Every tree is a transaction from the seat whose turn it is. The hillside checks the turn, the mound and the packet, and works out the weather."
               : "Every step is a transaction signed by the right wallet. Rooms check each move against the assigned wallet and floor."}</p>
+          <p className="journey-links">
+            <a className="text-link" href={`/how-to-play?world=${encodeURIComponent(world.id)}#steps`}>How {world.name} is played →</a>
+            <a className="text-link" href={packageLink(config, lobby)} target="_blank" rel="noreferrer">{world.name} on gnoweb ↗</a>
+          </p>
         </section>
+
+        {!retired && <OpenSeatsList config={config} worldId={world.id} lobby={lobby} openWorld={duel || world.kind === "orchard"} />}
 
         {duel
           ? <DuelStandings config={config} lobby={lobby} record={record} you={account.wallet.kind === "connected" ? account.wallet.address : ""} />

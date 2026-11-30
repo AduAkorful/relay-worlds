@@ -1,5 +1,6 @@
 import type { Clue } from "../chain/clue";
 import { ClueArt } from "../worlds/context";
+import { touch } from "../sound/sound";
 
 /**
  * The room controls for one floor. The run page and the how-to-play sample both use them,
@@ -27,7 +28,7 @@ export function CodeEntry({ clue, seat, actor, split, word, blink, onChange }: {
               <span key={index} className={`slot ${word[index] ? "is-filled" : ""} ${index === word.length ? "is-next" : ""}`}>{word[index] ?? ""}</span>
             ))}
           </span>
-          <input className="slots-input" aria-label="The code" value={word} maxLength={clue.word.length} onChange={(event) => onChange(event.target.value.toUpperCase().replace(/[^A-Z]/g, ""))} />
+          <input className="slots-input" aria-label="The code" value={word} maxLength={clue.word.length} onChange={(event) => { touch("tile"); onChange(event.target.value.toUpperCase().replace(/[^A-Z]/g, "")); }} />
         </label>
       )}
     </>
@@ -53,7 +54,7 @@ export function SwitchEntry({ clue, count, seat, codeActor, actor, split, chosen
         <p role="status">Entered order: {chosen.length ? chosen.join(" → ") : "None"}</p>
         <div className={`switch-bank ${blink ? "is-missed" : ""}`}>
           {Array.from({ length: count }, (_, index) => index + 1).map((value) => (
-            <button key={value} type="button" className={`switch ${chosen.includes(value) ? "is-on" : ""}`} aria-pressed={chosen.includes(value)} onClick={() => onToggle(value)}>
+            <button key={value} type="button" className={`switch ${chosen.includes(value) ? "is-on" : ""}`} aria-pressed={chosen.includes(value)} onClick={() => { touch("latch"); onToggle(value); }}>
               <span className="switch-bulb" />
               <span className="switch-label">{value}</span>
             </button>

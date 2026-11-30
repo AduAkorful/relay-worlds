@@ -18,6 +18,9 @@ import { presentationFor } from "../worlds/registry";
 import { UnknownWorldPage } from "./EdgePages";
 import { MissingRunPage } from "./MissingRun";
 import { RunMotion, RunSound } from "./run/RunMotion";
+import { useScore } from "../sound/sound";
+import { runState, styleFor } from "../sound/states";
+import { SoundOffer } from "../ui/SoundPanel";
 import { SpectatorRoom } from "./run/SpectatorRoom";
 
 export function RunPage({ config, worldId, runId }: { config: AppConfig; worldId: string; runId: string }) {
@@ -58,6 +61,10 @@ export function RunPage({ config, worldId, runId }: { config: AppConfig; worldId
     document.title = signing || tab || `Run ${label} · ${world.name}`;
   }, [world, readable, view.missing, runId, progress, memberSeat, pending]);
 
+  // The world's music follows the run; the Duel and Orchard screens refine it during play.
+  const scoreStyle = world ? styleFor(world.kind) : null;
+  useScore(scoreStyle, progress && scoreStyle ? runState(scoreStyle, progress) : "waiting");
+
   if (!catalog.worlds) return catalog.error ? <DirectoryError message={catalog.error} /> : <Reading config={config} />;
   if (!entry || !world) return <UnknownWorldPage name={worldId} />;
   if (!readable) return <MissingRunPage config={config} world={world} malformed />;
@@ -94,6 +101,7 @@ export function RunPage({ config, worldId, runId }: { config: AppConfig; worldId
       notice={(
         <>
           <NodeBanner config={config} />
+          <SoundOffer />
           {view.stale && <p className="node-banner" role="status">Run state is out of date. Waiting for a fresh read before signing.</p>}
           {entry.status === "retired" && <p className="node-banner" role="status">This world is retired in the app. Existing runs and direct realm calls remain available.</p>}
         </>
@@ -132,7 +140,7 @@ export function RunPage({ config, worldId, runId }: { config: AppConfig; worldId
           </div>
         </section>
       )}
-      {progress && <RunSound progress={progress} />}
+      {progress && scoreStyle && <RunSound progress={progress} style={scoreStyle} seat={memberSeat} />}
       {progress && presented && !mismatch && (
         <SpectatorRoom
           config={config}
@@ -180,7 +188,7 @@ function proofs(config: AppConfig, progress: Progress, hub: string, lobby: strin
 function seatRole(address: string, progress: Progress | null): string {
   if (!progress) return "Watching";
   if (address === progress.seats.a) return "Player A";
-  if (address === progress.seats.b) return "Player B";
+  if (address && address === progress.seats.b) return "Player B";
   return "Not in this run";
 }
 

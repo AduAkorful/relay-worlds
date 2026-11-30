@@ -2,7 +2,7 @@
 .segmented { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; }
 .board .segmented { margin-bottom: 14px; }
 .segmented button { border: 0; background: transparent; padding: 6px 10px; border-radius: 999px; cursor: pointer; color: var(--smoke); font-size: 12px; }
-.segmented button[aria-selected="true"], .segmented button[aria-pressed="true"] { background: var(--surface-2); color: var(--ink); }
+.segmented button[aria-selected="true"], .segmented button[aria-pressed="true"], .segmented button[aria-checked="true"] { background: var(--surface-2); color: var(--ink); }
 
 /* ---------- Shared ---------- */
 .mono { font-family: var(--font-mono); font-size: .92em; }
@@ -214,6 +214,8 @@ a:hover { color: var(--ink); }
 .journey-track b { font-weight: 500; }
 .journey-track small { color: var(--smoke); font-size: 13px; }
 .journey-note { margin: 0; color: var(--smoke); font-size: 14px; max-width: 70ch; }
+.journey-links { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 12px 0 0; font-size: 14px; }
+.site-footer a { color: inherit; }
 .site-footer { display: flex; justify-content: space-between; padding: 18px 24px; border-top: 1px solid var(--line); font: 400 12px var(--font-mono); color: var(--smoke); }
 
 /* ---------- Responsive ---------- */
@@ -574,3 +576,43 @@ abbr.mono { text-decoration: none; cursor: help; }
 /* The plain clue art for a world without its own */
 .colour-strip { display: flex; gap: 8px; justify-content: center; padding: 18px; border-radius: var(--radius-m); background: var(--inset); border: 1px solid var(--line); }
 .colour-strip i { width: 44px; height: 60px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.2); }
+
+.partner-choice { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; min-width: 0; }
+.partner-choice legend { padding: 0; margin-bottom: 6px; }
+.share-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.open-seats { margin: 32px 0; }
+.seat-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.seat-list li { display: grid; grid-template-columns: minmax(70px, auto) 1fr auto; gap: 12px; align-items: center; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; }
+.practice-head { margin: 24px 0 20px; display: grid; gap: 10px; max-width: 70ch; }
+.lantern-practice { display: grid; gap: 14px; max-width: 760px; }
+.practice-done { display: grid; gap: 12px; max-width: 70ch; }
+.hint-line { margin: 0; font-style: italic; color: var(--ink); }
+
+.share-qr { margin: 12px 0 0; display: grid; justify-items: start; gap: 8px; }
+.share-qr .qr-code { width: min(220px, 100%); height: auto; border-radius: 6px; box-shadow: 0 0 0 1px var(--line); }
+.share-qr figcaption { font-size: .875rem; opacity: .8; }
+
+/* The Ready card, shared by every world that signs moves with a session key. */
+.ready-hall p + p, .ready-hall p + .flame-button { margin-top: 10px; }
+.ready-hall-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+/* A player's name from the names realm. The address stays in the tooltip. */
+.player-name { font-weight: 600; overflow-wrap: anywhere; }
+.seat-list .seat-host { color: var(--smoke); }
+
+/* ---------- Sound (plan 32) ---------- */
+.sound-wrap { position: relative; }
+.sound-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: min(280px, calc(100vw - 24px)); display: grid; gap: 12px; padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); }
+.sound-row { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 10px; font: 500 13px/1.2 var(--font-ui); color: var(--ink); }
+.sound-row--switch { grid-template-columns: 1fr auto; }
+.sound-row input[type="range"] { width: 100%; accent-color: var(--frame); }
+.sound-row input[type="range"]:disabled { opacity: .45; }
+.sound-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--frame); }
+.sound-note { margin: 0; font-size: 12px; line-height: 1.45; color: var(--smoke); }
+.sound-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 16px 0; padding: 10px 14px; border-radius: var(--radius-m); border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 14px; }
+.sound-offer svg { color: var(--frame); flex: none; }
+.sound-offer span { flex: 1 1 160px; }
+@media (max-width: 640px) {
+  /* The speaker sits mid-bar on a phone, so the panel spans the screen instead of hanging from it. */
+  .sound-panel { position: fixed; left: 12px; right: 12px; top: 64px; width: auto; }
+}
