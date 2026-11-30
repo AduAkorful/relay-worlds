@@ -6,6 +6,7 @@ import { ChainMismatchPage, MisconfiguredPage, NotFoundPage } from "./pages/Edge
 import { HubPage } from "./pages/HubPage";
 import { WorldPage } from "./pages/WorldPage";
 import { NamesProvider } from "./ui/PlayerName";
+import { watchHeldScroll } from "./ui/holdScroll";
 
 // The hub and world pages load with the app. The game screens, practice, replay, My runs and How to play load
 // when first visited, and are fetched in the background once the first page is idle.
@@ -37,6 +38,7 @@ export function App() {
   }, []);
 
   useEffect(prefetchPages, []);
+  useEffect(watchHeldScroll, []);
 
   if (!config || missing.length > 0) return <MisconfiguredPage missing={missing} />;
   return (
