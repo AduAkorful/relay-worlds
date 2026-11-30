@@ -1,8 +1,8 @@
 # Relay Worlds architecture
 
-Relay Worlds is a two-player escape room built from independently deployed Gno realms. A run is a descent of floors. Lantern's floor is a code and then a switch order. Orchard is one open floor: a hillside both players plant over eight seasons. The Duel is one game of chess, the two seats against each other, with a move clock. The door records one result, and a guest room reads that result from a stable record.
+Relay Worlds is a set of two-player games built from independently deployed Gno realms. Each world plays differently. Lantern is a descent of floors: each floor is a code and then a switch order. Orchard is one open floor: a hillside both players plant over eight seasons. The Duel is one game of chess, the two seats against each other, with a move clock. The door records one result, and a guest room reads that result from a stable record.
 
-The packages that will be deployed are the worlds in `realms/worlds.conf`, the shared libraries under `realms/lib/`, and the directory under `realms/directory/`. `scripts/prepare-realms` writes them into `deploy/onyx/`. Nothing in that bundle is uploaded. The earlier packages under `realms/lobby`, `realms/signal_room`, `realms/switch_room`, `realms/vault`, `realms/bonus_room`, and `realms/run_hub` stay in the tree. `scripts/verify-realms` still drives those earlier rooms. The React player app reads the Lantern deployment. It does not play Orchard or the Duel.
+The packages that will be deployed are the worlds in `realms/worlds.conf`, the shared libraries under `realms/lib/`, and the directory under `realms/directory/`. `scripts/prepare-realms` writes them into `deploy/onyx/`. Nothing in that bundle is uploaded. The React player app plays every world the directory lists.
 
 ## Player flow
 
@@ -55,17 +55,15 @@ The stake hook is reserved and moves no coins. A non-zero stake is refused until
 
 The door writes one draft. The record computes the score. Elapsed blocks run from the acceptance height to the bank confirmation or the open. A same-block finish counts as one block. Score blocks are that elapsed time, plus the tier's miss penalty for each miss, plus the hint costs already taken. A failed run is readable and stays off the board.
 
-Each tier and clue mode has its own casual board. A wallet pair’s personal best qualifies in either seat order. More floors come first, then fewer score blocks, then the earlier result. A bank can qualify and a later finish can replace it. The public board shows its top 100. Every result stays readable.
+Each tier and clue mode has its own casual board. A wallet pair’s personal best qualifies in either seat order. More floors come first, then more points (Orchard's harvest), then fewer score blocks, then the earlier result. A bank can qualify and a later finish can replace it. The public board shows its top 100. Every result stays readable.
 
 Each allowed Vault is bound to one Lobby when the operator calls `AllowVault(vault, lobby)`, and a result is stored under that Lobby and its run ID. A replacement Lobby restarts run numbering without colliding with the earlier one, and a Vault cannot write another Lobby's runs. Run reads name the Lobby: `Result(lobby, runID)`, `RankOf`, `HasWon`, `IsMember`, and `WonAt`. `LeaderboardMode(tier, split, offset, limit)` and `PairBest(a, b, tier, split)` span every Lobby, and each row carries its `lobby`. `HasWon` is a finish or a bank. `IsMember` is false until a result exists.
 
 A versus world's record is different. A result is always `finished` and names `winner` (`a`, `b`, or empty for a draw) and `how` (`mate`, `time`, `resign`, `agreed`, `stalemate`, `material`, `repetition`, `fifty`). There is no pair board. `Standings(tier, offset, limit)` is a table of players: a win is 2 points, a draw 1, then fewer losses. `StandingOf(player, tier)` is one row. `HasWon` is true once the game is recorded, so both seats may enter a guest room.
 
-This is the answer to audit A5. The earlier rooms stored no heights and reverted a wrong answer, so they had no duration and no attempt count. The Lantern Lobby stores the create and accept heights, the rooms store misses and hints, and the record stores the score.
-
 ## Progress
 
-`Progress(runID)` is one JSON object. Its `format` field is `3`. Each floor may also carry a `detail` object. Lantern's detail is the switch order. The chain head stays on the Lobby's `Keys`. The snapshot carries the tier, the split, the floor, the stage, the seats, the tries left, the open room's hint level, the budget, the bank proposal, the banked count, the failure reason, each floor's revealed key, the rank, the seats’ public keys and the original anchor. An Orchard run's open stage is `orchard`. Orchard's detail is the `Hillside` read. A Duel run's open stage is `duel`, and its detail is the `Board` read. `Recovery(runID)` exposes each seat’s versioned request separately. The player app verifies the delivered secret against the anchor before saving it. Guest discovery reads indexed directory pages independently of progress. The player app accepts format 3 and ignores `detail`.
+`Progress(runID)` is one JSON object. Its `format` field is `3`. Each floor may also carry a `detail` object. Lantern's detail is the switch order. The chain head stays on the Lobby's `Keys`. The snapshot carries the tier, the split, the floor, the stage, the seats, the tries left, the open room's hint level, the budget, the bank proposal, the banked count, the failure reason, each floor's revealed key, the rank, the seats’ public keys and the original anchor. An Orchard run's open stage is `orchard`. Orchard's detail is the `Hillside` read. A Duel run's open stage is `duel`, and its detail is the `Board` read. `Recovery(runID)` exposes each seat’s versioned request separately. The player app verifies the delivered secret against the anchor before saving it. Guest discovery reads indexed directory pages independently of progress. The player app accepts format 3 only, and draws Orchard's hillside and the Duel's board from `detail`.
 
 `Render` serves the run, `<run>/floor/<n>`, and `board/<tier>`. A split floor that is not solved stays sealed. An open floor that is not solved shows the clue. After a bank, an unsolved floor says the floors are clear.
 
@@ -76,11 +74,19 @@ record.HasWon(lobby, runID)
 record.IsMember(lobby, runID, cur.Previous().Address())
 ```
 
-The reference room is `realms/lantern/bonus`. It deploys under its own publisher and calls `Register`, which lists that package in the directory. `Enter(lobby, runID)` takes the Lobby that numbered the run. `Epilogue(lobby, runID)` is empty until a seat has entered, and then it is the keeper's sentence. The score and the rank stay on the record. The earlier example in `realms/bonus_room` imports the earlier Vault.
+The reference room is `realms/lantern/bonus`. It deploys under its own publisher and calls `Register`, which lists that package in the directory. `Enter(lobby, runID)` takes the Lobby that numbered the run. `Epilogue(lobby, runID)` is empty until a seat has entered, and then it is the keeper's sentence. The score and the rank stay on the record.
 
 ## Player app
 
-`frontend/` is the player app in `plans/20-real-frontend.md`. It reads the directory, then a format 3 progress document, and draws the hub, the Lantern world page, a run page, My runs, and how to play. The hub lists the connected wallet's first runs. `/runs` reads paginated `RunsOf` and `IncomingOf` for each available world. The invited wallet can dismiss a pending invitation. The world page board reads `LeaderboardMode` for each tier the Lobby returns. A finished run can share its link, and the top bar can turn sound on. The connected seat is marked on the rail. A chain read plays the arrival or the handoff, and a missing run offers the rejoin field. A spectator sees a sealed card on an unsolved split floor. A member plays the floor: the code, the switches, a hint, the landing and the bank, the vault, a guest room, a rekey, and a settle. An open run reads `GetClue`. A split run generates the floor locally when the puzzle version matches and this browser holds the pair secret. The floor replay shows the hub's own sentence. After a win the page reads `Result` independently of guest discovery and epilogues. Native guest signing requires an exact path in the deployment’s reviewed list. It holds no canonical game state and no fallback network. A node whose chain ID is not the configured one is refused. Adena signs create, accept, and each floor move. The client resolves an invitation from the confirmed Lobby event. The floor form carries public fields, and the signer enters answers and keys on gnoweb. The tier table is the Lobby's `Tiers()` read. The Signal Room, Switch Room, and door are the packages beside a lobby path ending in `/lobby/v1`. A floor's private key stays in the browser. The positional `GetProgress` decoder remains in the client for the earlier rooms' tests.
+`frontend/` is the player app, in React and TypeScript. The chain is the only game state: the app reads the directory, a world's Lobby `Tiers()`, the hub's format 3 `Progress`, and the record, and signs each move through the injected Adena wallet. Every signing action also offers a prefilled gnoweb form. It refuses a node whose chain ID is not the configured one, and has no fallback network.
+
+- **Shell.** The hub, a world page with its board, a run page, My runs (paginated `RunsOf` and `IncomingOf`), and How to play. A run page shows the rail of rooms, the seat marked for the connected wallet, and motion only after a chain read shows a change. Sound stays off until the top-bar button.
+- **Worlds.** Each world has a presentation module in `src/worlds/` (palette, rooms, baton, hero art, finale, epigraphs, How to play) and its game in its own folder. A directory world with no module is shown as coming soon.
+  - **Lantern** (`src/lantern/`): the code and switch rooms, hints, the bank, rekey and settle. A split floor is generated in the browser from the pair secret when the puzzle version matches; an open floor reads `GetClue`. Floor keys are X25519 and stay in IndexedDB.
+  - **Orchard** (`src/orchard/`): the hillside drawn in depth from `Hillside`, the almanac, the pouch, a preview of what a planting grows from the rules port, one Adena popup per `Plant`, the budget and `Settle`, and a season-by-season replay of a finished hillside.
+  - **The Duel** (`src/duel/`): the board, the block-time clock, capture fights, draws, resignations and time claims. Moves are signed by a session key limited to the hall, registered with one Adena approval, with a popup fallback.
+- **Rules ports.** `src/lantern/generate.ts`, `src/orchard/rules.ts` and `src/duel/rules.ts` port the realm libraries. Each is checked against fixtures the realm library writes. They only preview or check a move before it is signed; the chain decides.
+- **Guest rooms.** Native signing into a guest room requires its exact path in `VITE_REVIEWED_GUEST_PATHS`. Other listed rooms link to gnoweb.
 
 ## Source layout
 
@@ -92,9 +98,12 @@ The reference room is `realms/lantern/bonus`. It deploys under its own publisher
 | `realms/kinds/orchard/` | Orchard's hillside. `prepare-realms` copies it for a world whose kind is `orchard` |
 | `realms/kinds/duel/` | The Duel's hall. `prepare-realms` copies it for a world whose kind is `duel` |
 | `realms/worlds.conf` | The worlds the bundle builds, and each world's kind |
-| `realms/lobby` and the other earlier packages | The rooms `scripts/verify-realms` still drives |
 | `scripts/prepare-realms` | The release bundle, one set of rooms per world. It rewrites the local test publishers |
-| `scripts/test-realms` | In-place tests, lint, a generated second world, and the bundle drift check |
+| `scripts/test-realms` | In-place tests, lint, generated Lantern, Orchard and Duel worlds, and the bundle drift check |
+| `scripts/play-lantern`, `play-duel`, `play-orchard` | Signed plays of each world on a fresh local `gnodev`, through the player app's own code |
 | `deploy/onyx/` | The generated bundle. Not uploaded |
-| `frontend/` | The player app. It reads the directory and a format 3 run |
-| `prototype/` | The design tool. It never imports `frontend/` or `realms/` |
+| `frontend/src/chain/` | Chain reads and their strict decoders |
+| `frontend/src/wallet/`, `session/`, `keys/` | Adena signing and pending transactions, the Duel's session keys, Lantern's floor keys |
+| `frontend/src/lantern/`, `orchard/`, `duel/` | Each world's game screen, rules port and words |
+| `frontend/src/worlds/` | Each world's presentation module and the registry |
+| `frontend/src/pages/`, `ui/` | Routes, and the shell's shared components |

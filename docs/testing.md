@@ -12,7 +12,7 @@ GNO=/path/to/gno GNOROOT=/path/to/gno-v1.8.0-rc.1-checkout scripts/test-realms
 
 `GNO` must be the pinned **v1.8.0-rc.1** binary, and `GNOROOT` must be the matching source checkout, which supplies the standard library. The script covers:
 
-- **Libraries** in `realms/lib`: floor roles, the tier table, the progress JSON, pair ranking, the puzzle generator, and the Orchard hillside and rules, and the Duel's chess rules. The chess tests check the standard perft counts on five positions that cover castling, en passant, promotion and checks. `realms/lib/puzzle/fixtures.json` is checked against the TypeScript port. `realms/lib/duel/fixtures.txt` lists sixteen positions with their legal moves, move text, check, too little material and perft to depth 2. The Gno test pins its SHA-256, and the player app's tests (`frontend/src/duel/rules.test.ts`) check the file against that digest and the chess port against every line. After changing the rules or the positions, run `realms/lib/duel/write-fixtures` and copy the digest it prints into `fixtureDigest`. `realms/lib/orchard/fixtures.txt` plays eight whole hillsides with fixed planting rules and lists every mound's yield after each planting and each season's report and garden. Its digest is pinned the same way, and `frontend/src/orchard/rules.test.ts` checks the Orchard rules port against every line. After changing the Orchard rules or the plays, run `realms/lib/orchard/write-fixtures`.
+- **Libraries** in `realms/lib`: floor roles, the tier table, the progress JSON, pair ranking, the puzzle generator, and the Orchard hillside and rules, and the Duel's chess rules. The chess tests check the standard perft counts on five positions that cover castling, en passant, promotion and checks. `realms/lib/puzzle/fixtures.json` is checked by the Gno tests and by the player app's puzzle port (`frontend/src/lantern/generate.test.ts`). `realms/lib/duel/fixtures.txt` lists sixteen positions with their legal moves, move text, check, too little material and perft to depth 2. The Gno test pins its SHA-256, and the player app's tests (`frontend/src/duel/rules.test.ts`) check the file against that digest and the chess port against every line. After changing the rules or the positions, run `realms/lib/duel/write-fixtures` and copy the digest it prints into `fixtureDigest`. `realms/lib/orchard/fixtures.txt` plays eight whole hillsides with fixed planting rules and lists every mound's yield after each planting and each season's report and garden. Its digest is pinned the same way, and `frontend/src/orchard/rules.test.ts` checks the Orchard rules port against every line. After changing the Orchard rules or the plays, run `realms/lib/orchard/write-fixtures`.
 - **Directory** in `realms/directory`: operator-only worlds and campaigns, a guest room recorded under its own package path, and hiding that drops the listing only. Each JSON entry carries `kind` (`world`, `guest`, or `campaign`).
 - **Lantern Lobby** in `realms/lantern/lobby`: tier and split, create and accept heights, public keys, the anchor and chain head, versioned requests for both seats, and the stake hook. A non-zero stake is refused until a purse is named, and the purse marks a run funded. The package moves no coins.
 - **Lantern record** in `realms/lantern/record`: an operator allowlist of Vault paths, a full `Result`, and a per-tier board. A pair can replace its best by tier and clue mode. The board sorts by floors kept, score, and result order, and serves the top 100.
@@ -26,24 +26,9 @@ GNO=/path/to/gno GNOROOT=/path/to/gno-v1.8.0-rc.1-checkout scripts/test-realms
 
 The library packages, the directory, the Lantern Lobby, the Lantern record, the Lantern rooms, the Lantern door, and the Lantern Run Hub use the local test publisher `g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5` in their module paths. The Bonus Room uses `g1vfhkuatn94c82cnvd9eksetjta047h6l4aup75`. `scripts/prepare-realms` rewrites both when it writes `deploy/onyx/`. The operator has not confirmed the key that will publish the Bonus Room. `realms/gnowork.toml` is the workspace that links the sources.
 
-A separate pass, recorded in `plans/19-build-plan.md` §8 step 11, removed one rule at a time. Each removal failed that package's tests, and each change was restored. The rules were the floor role, the attempt ending, the per-run seed, the chain link, the bank agreement, the record's door allowlist, the purse path, the first-win ranking, and the hint penalty.
-
-## Earlier packages
-
-These suites live next to the earlier rooms and are not part of `scripts/test-realms`:
-
-- **Lobby:** invitations, self and invalid invites, acceptance by the invited wallet only, idempotent acceptance, and the Recent runs list.
-- **Signal Room:** namespace-owner publishing, puzzle validation, one-time publication, Player A-only solves, wrong answers, normalized answers, a hidden switch order until the solve, and run isolation.
-- **Switch Room:** Player B only, the Signal Room completing for the same run first, wrong orders, normalized orders, and run isolation.
-- **Vault:** unknown, pending, and incomplete runs, outsiders, either member opening, one win record, and the `HasWon` and `IsMember` reads.
-- **Bonus Room:** separate namespace, members of winning runs only, and per-run unlocks.
-- **Run Hub:** every `GetProgress` stage, unknown runs, run isolation, and next-action links.
-
-Every realm also rejects writes that arrive through another realm instead of a direct wallet call.
+A separate pass removed one rule at a time. Each removal failed that package's tests, and each change was restored. The rules were the floor role, the attempt ending, the per-run seed, the chain link, the bank agreement, the record's door allowlist, the purse path, the first-win ranking, and the hint penalty.
 
 Tests that set a caller must call `testing.SetRealm` in the same frame as the one crossing call it applies to. That is why each test file uses small helpers such as `newRun` and `solve`.
-
-Template tests (`*_test.gno.in`) use the markers `@PUBLISHER@`, `@BONUS_PUBLISHER@`, and `@LOBBY_PATH@` through `@HUB_PATH@`. They never ship in prepared packages.
 
 ## Player app tests
 
@@ -54,13 +39,11 @@ npm test
 npm run build
 ```
 
-Vitest covers configuration validation, run ID parsing, Run Hub result decoding, RPC error handling, transaction link encoding, and color swatches.
+Vitest covers configuration, the chain decoders (directory, progress, results, boards, tiers, the Duel's board and Orchard's hillside), Adena responses and transaction receipts, the session-key signer, the floor keys, the three rules ports against their realm fixtures, the Orchard layout and preview sentences, and each world's presentation module. `bounds.test.ts` keeps the app from importing outside `frontend/`.
 
-## Signed end-to-end suite
+## Signed local plays
 
-`scripts/verify-realms` signs real transactions against a local `gnodev` node or Onyx with four test wallets. It checks the earlier rooms: accepted and rejected calls, on-chain state, and the served gnoweb pages. It does not drive the Lantern bundle. See [deploy.md](deploy.md).
-
-`scripts/play-lantern` starts a fresh local node and plays the Lantern bundle: ranked Gentle finishes on separate Split and Open boards, a ranked standard bank, a failed standard run, and a self-invite refusal. The player keys are generated for that run and are not committed. The 2026-11-27 record is `plans/21-frontend-verification.md`.
+`scripts/play-lantern` starts a fresh local node and plays the Lantern bundle: ranked Gentle finishes on separate Split and Open boards, a ranked standard bank, a failed standard run, and a self-invite refusal. The player keys are generated for that run and are not committed.
 
 `scripts/play-duel` starts a fresh local node with a generated Duel world and plays three games on session keys, signed with the player app's own signer: a mate, a refused late move and a time claim, and an agreed draw. It then records each verdict at the door and enters the guest room. Every move is checked first by the app's rules port, and the hall's move text and position must match it. The session keys exist only in the script's memory.
 

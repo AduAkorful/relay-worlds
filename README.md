@@ -1,8 +1,12 @@
 # Relay Worlds
 
-Relay Worlds is a two-player escape room built from independently deployed Gno.land realms. A run descends through floors. The seats swap each floor, the pair can bank the floors they have cleared, and a guest room reads the result from the world's record.
+Relay Worlds is a set of two-player games built from independently deployed Gno.land realms. Each world plays differently, and the chain is the only game state:
 
-The React app reads the directory, watches a format 3 run, signs a floor with Adena, and lists a wallet's runs, each tier's board, how to play, and a share link. The Lantern realms are in [`deploy/onyx/`](deploy/onyx) and are not uploaded. The design of those realms is in [docs/architecture.md](docs/architecture.md).
+- **Lantern:** a descent of floors. One seat holds the coloured code, the other the switches, and the seats swap each floor. The pair can bank the floors they have cleared.
+- **Orchard:** a shared hillside planted over eight seasons, with the weather visible in advance. The harvest is the score.
+- **The Duel:** a game of chess between the two seats, with a move clock.
+
+A guest room reads each result from the world's record. The React app reads the directory, plays every listed world, signs with Adena, and lists a wallet's runs, each tier's board, how to play, and a share link. The design is in [docs/architecture.md](docs/architecture.md).
 
 ## Status
 
@@ -10,17 +14,17 @@ The React app reads the directory, watches a format 3 run, signs a floor with Ad
 | --- | --- |
 | Network | Onyx testnet (`onyx-1`) |
 | Player app | Pending public hosting |
-| Realms | Lantern bundle is in [`deploy/onyx/`](deploy/onyx) and is not uploaded. The earlier Lobby and Signal Room uploads are unused. |
+| Realms | The release bundle for Lantern, the Duel and Orchard is in [`deploy/onyx/`](deploy/onyx) and is not uploaded. The earlier Lobby and Signal Room uploads are unused. |
 | Demo video | Pending |
 
-The Lantern realms have been played locally with signed transactions on `gnodev` by `scripts/play-lantern`. Nothing is deployed to Onyx yet.
+Each world has been played locally with signed transactions on `gnodev` by `scripts/play-lantern`, `scripts/play-duel` and `scripts/play-orchard`. Nothing is deployed to Onyx yet.
 
 ## How to play
 
-Open a world from the directory. A wallet that holds a seat can play the current floor. Anyone else watches the run the chain already has.
+Open a world from the directory. A wallet that holds a seat can play its turn. Anyone else watches the run the chain already has.
 
 1. Open a world, then rejoin a run by its number. The page is `/w/<world>/run/<id>`.
-2. The floor replay is `/w/<world>/run/<id>/floor/<n>`. It shows the hub's own sentence. A split floor stays sealed until the chain records the solve.
+2. A Lantern floor replay is `/w/<world>/run/<id>/floor/<n>`. It shows the hub's own sentence. A split floor stays sealed until the chain records the solve. A finished Duel or Orchard run replays on its own page.
 3. After a win, the page reads the result and independently loads guest rooms. Reviewed guests can be entered in the app.
 
 Anyone with the link can follow the run without a wallet. Proof lines use the block height and a gnoweb link. A finished run can copy or share that link. `/runs` lists the connected wallet's runs, and `/how-to-play` explains the seats. The world page ranks each tier from the record.
@@ -47,7 +51,7 @@ record.IsMember(lobby, runID, cur.Previous().Address()) // the caller is a seat 
 record.HasWon(lobby, runID)                             // the run finished or banked
 ```
 
-Deploy your room under your own namespace and register it in the directory. The record needs no changes. Start from [`realms/lantern/bonus`](realms/lantern/bonus). The earlier example that imports the Vault is [`realms/bonus_room`](realms/bonus_room/bonus.gno.in).
+Deploy your room under your own namespace and register it in the directory. The record needs no changes. Start from [`realms/lantern/bonus`](realms/lantern/bonus).
 
 ## Develop
 
@@ -55,8 +59,8 @@ Deploy your room under your own namespace and register it in the directory. The 
 | --- | --- |
 | Realm unit tests, lint, bundle check | `GNO=… GNOROOT=… scripts/test-realms` |
 | Player app tests | `cd frontend && npm test` |
-| Prepare the Lantern bundle | `scripts/prepare-realms <publisher> <out-dir> <bonus-publisher>` |
-| Signed end-to-end suite | `scripts/verify-realms --shared-run` |
+| Prepare the release bundle | `scripts/prepare-realms <publisher> <out-dir> <bonus-publisher>` |
+| Signed local plays | `scripts/play-lantern`, `scripts/play-duel`, `scripts/play-orchard` |
 
 Use the official **Gno v1.8.0-rc.1** tools ([release](https://github.com/gnolang/gno/releases/tag/v1.8.0-rc.1)) and verify them against the release checksums.
 

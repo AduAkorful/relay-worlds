@@ -1,6 +1,6 @@
 # Deploying Relay Worlds
 
-This guide covers the release bundle and adding a world. Nothing in it is uploaded. The Onyx handoff is [plans/04-onyx-release.md](../plans/04-onyx-release.md). For unit tests, see [testing.md](testing.md).
+This guide covers the release bundle and adding a world. Nothing in it is uploaded. For unit tests, see [testing.md](testing.md).
 
 ## Prepare the bundle
 
@@ -12,7 +12,7 @@ scripts/prepare-realms <publisher> <new-output-directory> <bonus-publisher>
 
 The committed bundle is [`deploy/onyx/`](../deploy/onyx). `scripts/test-realms` regenerates it in a temporary directory and fails if the committed files differ. It also lints that copy.
 
-Deploy libraries before the realms that import them, then the directory, each world's Lobby and record, its floor rooms, its door, its Run Hub, and its Bonus Room. A kind's library, such as Orchard's hillside or the Duel's chess rules, comes before that world's Lobby. The paths and the order are in the Onyx handoff.
+Deploy libraries before the realms that import them, then the directory, each world's Lobby and record, its floor rooms, its door, its Run Hub, and its Bonus Room. A kind's library, such as Orchard's hillside or the Duel's chess rules, comes before that world's Lobby.
 
 The earlier Lobby v1 and Signal Room v1 uploads are unused. Do not upload them again.
 
@@ -34,15 +34,11 @@ To ship a world:
 2. Add a presentation module in `frontend/src/worlds/` (rooms and headings, epigraphs, baton, mark, hero art, clue art and finale) and list it in `registry.ts`. Add its Night and Day palettes to the token generator. A world without clue art gets plain colour swatches.
 3. Deploy its packages, allow its door in its record with `AllowVault`, and register it in the directory with `RegisterWorld`. A world in the directory without a presentation module is shown as coming soon.
 
-A new kind of room needs its own floor package and generator. The door and the hub call that package through the shared floor reads, including `Floors`, `Budget` and `Points`, so a kind sets its own floor count, its budget, and a score the record ranks by. Keep its generator cheap: every move that draws the floor pays for it, and a block holds at most 3 billion gas. The player app does not play Orchard or the Duel yet. A kind whose two seats play each other sets `// world:versus` and returns the winner from `Winner`.
+A new kind of room needs its own floor package and generator. The door and the hub call that package through the shared floor reads, including `Floors`, `Budget` and `Points`, so a kind sets its own floor count, its budget, and a score the record ranks by. Keep its generator cheap: every move that draws the floor pays for it, and a block holds at most 3 billion gas. The player app needs a game screen for a new kind. A kind whose two seats play each other sets `// world:versus` and returns the winner from `Winner`.
 
 ## Local publishers
 
 Realm sources keep `g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5`, which is gnodev's default test1 account, so `gno test` runs in place. The Bonus Room source keeps `g1vfhkuatn94c82cnvd9eksetjta047h6l4aup75`. A local chain uses those paths. The Onyx bundle does not.
-
-## Signed suite for the earlier rooms
-
-`scripts/verify-realms` still drives the earlier Lobby, Signal Room, Switch Room, Vault, Bonus Room, and Run Hub. It is not the Lantern suite. The historical helper `scripts/prepare-bonus` prepares only `realms/bonus_room`.
 
 ## A guest room
 
@@ -63,8 +59,8 @@ Status is the JSON-RPC method `status`. Reads are `abci_query` with path `vm/qev
 
 ## Local and Onyx acceptance
 
-1. Run the pinned realm suite, the frontend tests and production build, and `scripts/play-lantern` on a fresh local node.
-2. The operator verifies control of both publisher keys, uploads the generated bundle, allows each world's door in that world's record, and registers Lantern, the Duel and their reference guests in the directory. The player app shows the Duel as coming soon until it has Duel screens.
+1. Run the pinned realm suite, the frontend tests and production build, and `scripts/play-lantern`, `scripts/play-duel` and `scripts/play-orchard`, each on a fresh local node.
+2. The operator verifies control of both publisher keys, uploads the generated bundle, allows each world's door in that world's record, and registers Lantern, the Duel, Orchard and their reference guests in the directory.
 3. Set `VITE_REVIEWED_GUEST_PATHS` to the exact guest realm paths approved for native signing. Leave it empty until review. Other directory listings link to gnoweb with third-party provenance.
-4. Do the Plan 20 R8 walkthrough with two funded Onyx wallets in Adena. Create and copy the exact invitation, accept from the invited wallet, clear the split floors, open the vault, check the mode-specific board and proof links, then enter the independently published guest.
+4. Play each world with two funded Onyx wallets in Adena. Create and copy the exact invitation, accept from the invited wallet, play to the end, open the door, check the board and proof links, then enter the independently published guest.
 5. Record the Onyx run and validate setup and handoffs with the pilot cohort before broader promotion.
