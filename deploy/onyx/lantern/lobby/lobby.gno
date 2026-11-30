@@ -15,6 +15,7 @@ import (
 
 	"gno.land/p/nt/avl/v0"
 
+	"gno.land/p/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/page/v1"
 	"gno.land/p/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/puzzle/v1"
 	"gno.land/p/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/tier/v1"
 )
@@ -382,44 +383,126 @@ func listRuns(index *avl.Tree, player address, offset, limit int) string {
 
 // Render shows the Lobby, or one run when path is its canonical decimal ID.
 func Render(path string) string {
-	page := "# " + worldName + " Lobby\n\n"
-	base := strings.TrimPrefix(packagePath, "gno.land")
 	if path == "" {
-		page += "[Invite a second player](" + base + "$help&func=CreateRun)\n\n"
-		if lastRunID == 0 {
-			return page + "No runs have been created.\n"
-		}
-		page += "## Recent runs\n\n"
-		for id := lastRunID; id > 0 && lastRunID-id < 10; id-- {
-			key := strconv.FormatInt(id, 10)
-			page += "- [Run " + key + "](" + base + ":" + key + ")\n"
-		}
-		return page
+		return homePage()
 	}
 	id, err := strconv.ParseInt(path, 10, 64)
-	if err != nil || id <= 0 || strconv.FormatInt(id, 10) != path {
-		return page + "Run does not exist.\n"
-	}
 	entry, ok := load(id)
-	if !ok {
-		return page + "Run does not exist.\n"
+	if err != nil || strconv.FormatInt(id, 10) != path || !ok {
+		return page.Trail(worldName+" Lobby", page.Web(packagePath), "Not found") +
+			"# Run not found\n\n" +
+			page.Alert(page.Caution, "Run does not exist.", "Check the number, or "+page.Link("see the latest runs", page.Web(packagePath))+".")
 	}
-	page += "## Run " + path + "\n\n"
-	page += "Tier · " + entry.tier + "\n\n"
-	if entry.split {
-		page += "The clue is split.\n\n"
-	} else {
-		page += "The clue is open.\n\n"
-	}
-	page += "Player A · " + entry.playerA.String() + "\n\n"
-	page += "Player B · " + entry.playerB.String() + "\n\n"
-	page += "Stake · " + strconv.FormatInt(entry.stake, 10) + "\n\n"
-	if entry.accepted {
-		return page + "**Invitation accepted.**\n"
-	}
-	return page + "**Awaiting acceptance.** Share this page with Player B.\n\n" +
-		"[Accept invitation](" + base + "$help&func=AcceptRun&runID=" + path + ")\n"
+	return runPage(id, entry)
 }
+
+func homePage() string {
+	out := "# " + worldName + " Lobby\n\n" +
+		"Every " + worldName + " run starts here. Player A invites a second wallet and picks a tier. " +
+		"Player B accepts from that wallet, and the run opens for both of them.\n\n" +
+		page.Buttons(
+			page.Button(page.Help(packagePath, "CreateRun"), "Invite a second player", ""),
+			page.Button(page.Web(worldPrefix()+floorRoom), "How to play", "outline"),
+			page.Button(page.At(hubPath(), "board"), "Boards", "outline"),
+		)
+	if !openOnly {
+		out += page.Alert(page.Tip, "Split runs need the player app",
+			"A split run gives each player half of every clue, sealed with keys that only the two browsers hold. "+
+				"Start and accept a split run from the player app. An open run can be played from these forms.")
+	}
+	out += "## Latest runs\n\n"
+	if lastRunID == 0 {
+		return out + "No runs have been created yet.\n"
+	}
+	head := []string{"Run", "Tier"}
+	if !openOnly {
+		head = append(head, "Clue")
+	}
+	head = append(head, "Player A", "Player B", "Status")
+	var rows [][]string
+	for id := lastRunID; id > 0 && lastRunID-id < 20; id-- {
+		entry, ok := load(id)
+		if !ok {
+			continue
+		}
+		key := strconv.FormatInt(id, 10)
+		row := []string{"**" + page.Link(key, page.At(packagePath, key)) + "**", page.Tier(entry.tier)}
+		if !openOnly {
+			row = append(row, splitWord(entry.split))
+		}
+		row = append(row, page.Addr(entry.playerA), page.Addr(entry.playerB), statusWord(id, entry))
+		rows = append(rows, row)
+	}
+	return out + page.Table(head, rows)
+}
+
+func runPage(id int64, entry run) string {
+	key := strconv.FormatInt(id, 10)
+	out := page.Trail(worldName+" Lobby", page.Web(packagePath), "Run "+key) +
+		"# " + worldName + " run " + key + "\n\n"
+	follow := page.Button(page.At(hubPath(), key), "Follow the run", "outline")
+	switch {
+	case entry.accepted:
+		out += page.Alert(page.Success, "Invitation accepted", "Player B accepted at "+page.Block(entry.acceptedAt)+". The run page shows where it stands.\n\n"+
+			page.Button(page.At(hubPath(), key), "Follow the run", ""))
+	case InviteDismissed(id):
+		out += page.Alert(page.Caution, "Invitation dismissed", "Player B dismissed this invitation. Player A can invite again with a new run.")
+	default:
+		body := "Only Player B's wallet can accept. Accepting opens the run for both players.\n\n"
+		if entry.split {
+			body += "This run is split, so accepting needs Player B's key from the player app.\n\n" + follow
+		} else {
+			body += page.Buttons(page.Button(page.Help(packagePath, "AcceptRun", "runID", key), "Accept the invitation", ""), follow)
+		}
+		out += page.Alert(page.Warning, "Waiting for Player B", body)
+	}
+	facts := []string{
+		"Player A", page.Addr(entry.playerA),
+		"Player B", page.Addr(entry.playerB),
+		"Tier", page.Tier(entry.tier),
+	}
+	if !openOnly {
+		facts = append(facts, "Clue", splitSentence(entry.split))
+	}
+	facts = append(facts, "Invited", page.Block(entry.created))
+	if entry.accepted {
+		facts = append(facts, "Accepted", page.Block(entry.acceptedAt))
+	}
+	if entry.stake > 0 {
+		funded := "not funded yet"
+		if entry.funded {
+			funded = "funded"
+		}
+		facts = append(facts, "Stake", strconv.FormatInt(entry.stake, 10)+" ugnot, "+funded)
+	}
+	return out + page.Facts(facts...)
+}
+
+func statusWord(id int64, entry run) string {
+	if entry.accepted {
+		return page.Link("Accepted", page.At(hubPath(), strconv.FormatInt(id, 10)))
+	}
+	if InviteDismissed(id) {
+		return "Dismissed"
+	}
+	return "Waiting for Player B"
+}
+
+func splitWord(split bool) string {
+	if split {
+		return "Split"
+	}
+	return "Open"
+}
+
+func splitSentence(split bool) string {
+	if split {
+		return "Split: each player sees half of every clue"
+	}
+	return "Open: both players see the whole clue"
+}
+
+func hubPath() string { return worldPrefix() + "hub/v1" }
 
 func (entry run) ready() bool {
 	return entry.accepted && (entry.stake == 0 || entry.funded)

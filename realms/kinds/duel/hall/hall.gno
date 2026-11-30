@@ -18,6 +18,7 @@ import (
 	"gno.land/p/nt/avl/v0"
 
 	"gno.land/p/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/relay_worlds/duel/v1"
+	"gno.land/p/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/relay_worlds/page/v1"
 	"gno.land/p/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/relay_worlds/run/v1"
 	"gno.land/r/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/relay_worlds/duel/lobby/v1"
 )
@@ -306,7 +307,7 @@ func Replay(runID int64, floor int) string {
 	return text
 }
 
-// RoomLine is the hub's sentence for the game in play.
+// RoomLine is the hub's sentence for the game in play, with a button to it.
 func RoomLine(runID int64) string {
 	_, room := Stage(runID)
 	if room != "duel" {
@@ -314,18 +315,111 @@ func RoomLine(runID int64) string {
 	}
 	_, _, tierID, _ := readyRun(runID)
 	g := loadGame(runID)
+	return moveLine(g, tierID) + "\n\n" +
+		page.Buttons(page.Button(page.At(packagePath, strconv.FormatInt(runID, 10)), "Open the board", ""))
+}
+
+// moveLine says whose move it is and when it closes.
+func moveLine(g game, tierID string) string {
 	actor, colour := "Player A", "white"
 	if seatToMove(g.pos) == run.SeatB {
 		actor, colour = "Player B", "black"
 	}
-	id := strconv.FormatInt(runID, 10)
 	line := "**Move " + strconv.Itoa(g.pos.Full) + ".** " + actor + " moves for " + colour + "."
 	if duel.InCheck(g.pos) {
 		line += " Check."
 	}
-	return line + " The move closes at block time " + itoa(closes(g, tierID)) + ".\n\n" +
-		"[Move](" + web(packagePath) + "$help&func=Move&runID=" + id + ") · " +
-		"[Claim on time](" + web(packagePath) + "$help&func=ClaimTime&runID=" + id + ")\n"
+	return line + " The move closes at " + clockTime(closes(g, tierID)) + "."
+}
+
+func clockTime(unix int64) string {
+	return time.Unix(unix, 0).UTC().Format("15:04:05 UTC on Jan 2")
+}
+
+// Scene is the game for a gnoweb page: the board, the moves and the result.
+func Scene(runID int64, floor int) string {
+	_, _, _, _, _, ready, exists := lobby.GetRun(runID)
+	if !exists {
+		return "Run does not exist.\n"
+	}
+	if floor != 1 {
+		return "That floor is outside this tier.\n"
+	}
+	if !ready {
+		return "This run has not started.\n"
+	}
+	g := loadGame(runID)
+	out := "### The board\n\n" + boardTable(duel.FEN(g.pos)) + "Player A plays white (♔) and Player B plays black (♚).\n\n"
+	out += "### Moves\n\n"
+	if len(g.moves) == 0 {
+		out += "No moves yet.\n\n"
+	} else {
+		var rows [][]string
+		for i := 0; i < len(g.moves); i += 2 {
+			white := strings.Split(g.moves[i], "|")[1]
+			black := ""
+			if i+1 < len(g.moves) {
+				black = strings.Split(g.moves[i+1], "|")[1]
+			}
+			rows = append(rows, []string{strconv.Itoa(i/2 + 1), page.Text(white), page.Text(black)})
+		}
+		out += page.Table([]string{"#", "White", "Black"}, rows)
+	}
+	if g.how != "" {
+		out += "**" + resultLine(g) + "**\n"
+	}
+	return out
+}
+
+// boardTable draws the position from white's side.
+func boardTable(fen string) string {
+	placement := strings.Split(fen, " ")[0]
+	var rows [][]string
+	for r, rank := range strings.Split(placement, "/") {
+		row := []string{"**" + strconv.Itoa(8-r) + "**"}
+		for _, c := range rank {
+			if c >= '1' && c <= '8' {
+				for i := 0; i < int(c-'0'); i++ {
+					row = append(row, " ")
+				}
+				continue
+			}
+			row = append(row, pieceMark(c))
+		}
+		rows = append(rows, row)
+	}
+	return page.Table([]string{" ", "a", "b", "c", "d", "e", "f", "g", "h"}, rows)
+}
+
+func pieceMark(c rune) string {
+	switch c {
+	case 'K':
+		return "♔"
+	case 'Q':
+		return "♕"
+	case 'R':
+		return "♖"
+	case 'B':
+		return "♗"
+	case 'N':
+		return "♘"
+	case 'P':
+		return "♙"
+	case 'k':
+		return "♚"
+	case 'q':
+		return "♛"
+	case 'r':
+		return "♜"
+	case 'b':
+		return "♝"
+	case 'n':
+		return "♞"
+	case 'p':
+		return "♟"
+	default:
+		return " "
+	}
 }
 
 // Stage reports the open room: duel while the game is on, then finale.
@@ -410,24 +504,80 @@ func PuzzleVersion() string { return duel.Version() }
 // Tiers is this kind's difficulty table.
 func Tiers() string { return duel.Tiers() }
 
-// Render shows one run's game.
+// Render explains the game, or shows one run's board when path is its number.
 func Render(path string) string {
-	page := "# " + worldName + "\n\n"
+	prefix := strings.TrimSuffix(packagePath, "hall/v1")
+	hub := prefix + "hub/v1"
 	if path == "" {
-		return page + "Open a run from the " + worldName + " Lobby, then add a colon and its number to this page.\n"
+		return rulesPage(prefix)
 	}
 	id, err := strconv.ParseInt(path, 10, 64)
 	if err != nil || id < 1 || strconv.FormatInt(id, 10) != path {
-		return page + "Run does not exist.\n"
+		return missingRun(prefix)
 	}
-	_, _, _, _, _, ready, exists := lobby.GetRun(id)
+	_, _, tierID, _, _, ready, exists := lobby.GetRun(id)
 	if !exists {
-		return page + "Run does not exist.\n"
+		return missingRun(prefix)
 	}
+	out := page.Trail(worldName+" runs", page.Web(hub), "Run "+path, page.At(hub, path), "Board") +
+		"# " + worldName + " · run " + path + "\n\n"
 	if !ready {
-		return page + "## Run " + path + "\n\nThis run is not ready.\n"
+		return out + page.Alert(page.Note, "Not started", "This game has not started. "+page.Link("See the invitation", page.At(prefix+"lobby/v1", path))+".")
 	}
-	return page + "## Run " + path + "\n\n" + Replay(id, 1) + "\n" + RoomLine(id)
+	g := loadGame(id)
+	if g.how != "" {
+		out += page.Alert(page.Success, resultLine(g), "Either player opens the vault to write the result to the record.\n\n"+
+			page.Button(page.At(prefix+"vault/v1", path), "Go to the vault", ""))
+		return out + Scene(id, 1)
+	}
+	body := "Only that player's wallet can move. A move names two squares, such as e2 and e4, and a promotion piece (q, r, b or n) when a pawn reaches the last rank."
+	if g.offer != "" {
+		body += " " + seatName(g.offer) + " has offered a draw."
+	}
+	buttons := []string{page.Button(page.Help(packagePath, "Move", "runID", path), "Move", "")}
+	if g.offer == "" {
+		buttons = append(buttons, page.Button(page.Help(packagePath, "OfferDraw", "runID", path), "Offer a draw", "outline"))
+	} else {
+		buttons = append(buttons, page.Button(page.Help(packagePath, "AcceptDraw", "runID", path), "Accept the draw", "outline"))
+	}
+	if time.Now().Unix() > closes(g, tierID) {
+		body += " The clock has run out, so the waiting player can claim the game."
+		buttons = append(buttons, page.Button(page.Help(packagePath, "ClaimTime", "runID", path), "Claim on time", "warning"))
+	}
+	buttons = append(buttons, page.Button(page.Help(packagePath, "Resign", "runID", path), "Resign", "caution"))
+	return out + page.Alert(page.Info, "Move "+strconv.Itoa(g.pos.Full)+": "+seatName(seatToMove(g.pos))+" to play",
+		moveLine(g, tierID)+"\n\n"+body+"\n\n"+page.Buttons(buttons...)) + Scene(id, 1)
+}
+
+func seatName(seat string) string {
+	if seat == run.SeatB {
+		return "Player B"
+	}
+	return "Player A"
+}
+
+func rulesPage(prefix string) string {
+	out := "# " + worldName + "\n\n" +
+		"One game of chess between the two players. Player A plays white and moves first. " +
+		"The usual rules hold: castling, en passant, promotion, check and mate, and draws by stalemate, too little material, " +
+		"the same position three times, or fifty moves without a capture or a pawn move.\n\n" +
+		"## The clock\n\n" +
+		"Each move must land within the tier's move time, plus a short grace for signing and the block, counted in block time from the last move. " +
+		"After that the move is refused, and the waiting player can claim the game. A player can also resign, or offer a draw that stands until the other player moves.\n\n"
+	var rows [][]string
+	for _, id := range []string{"gentle", "standard", "hard"} {
+		move, grace := duel.Clock(id)
+		rows = append(rows, []string{"**" + page.Tier(id) + "**", itoa(move) + " seconds", itoa(grace) + " seconds"})
+	}
+	out += page.Table([]string{"Tier", "Per move", "Grace"}, rows) +
+		"A win is 2 points on the tier's table and a draw is 1.\n\n"
+	return out + "Open a run's board by adding a colon and its number to this page's address, or " +
+		page.Link("follow a game", page.Web(prefix+"hub/v1")) + ".\n\n" +
+		page.Buttons(page.Button(page.Web(prefix+"lobby/v1"), "Start in the Lobby", ""))
+}
+
+func missingRun(prefix string) string {
+	return "# Run not found\n\n" + page.Alert(page.Caution, "Run does not exist.", "Use a run number from the "+page.Link("Lobby", page.Web(prefix+"lobby/v1"))+".")
 }
 
 func finish(g *game, winner, how string) {
@@ -564,8 +714,4 @@ func flag(v bool) string {
 		return "true"
 	}
 	return "false"
-}
-
-func web(path string) string {
-	return strings.TrimPrefix(path, "gno.land")
 }

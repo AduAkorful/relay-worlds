@@ -15,6 +15,7 @@ import (
 	"gno.land/p/nt/avl/v0"
 
 	"gno.land/p/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/relay_worlds/board/v1"
+	"gno.land/p/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/relay_worlds/page/v1"
 	"gno.land/p/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/relay_worlds/tier/v1"
 )
 
@@ -298,46 +299,138 @@ func RankOf(lobby string, runID int64) int {
 
 // Render shows the record, or one run ID's results for every bound Lobby.
 func Render(path string) string {
-	page := "# " + worldName + " record\n\n"
 	if path == "" {
-		if results.Size() == 0 {
-			return page + "No results are recorded.\n"
-		}
-		page += "## Boards\n\n"
-		for _, id := range []string{tier.Gentle, tier.Standard, tier.Hard} {
-			size := boardSize(id, true) + boardSize(id, false)
-			if tree, _ := tables.Get(id).(*avl.Tree); tree != nil {
-				size = tree.Size()
-			}
-			page += "- " + id + " · " + strconv.Itoa(size) + "\n"
-		}
-		return page
+		return homePage()
 	}
 	id, err := strconv.ParseInt(path, 10, 64)
 	if err != nil || id <= 0 || strconv.FormatInt(id, 10) != path {
-		return page + "Run does not exist.\n"
+		return notFound()
 	}
-	found := false
+	var found []stored
 	lobbies.Iterate("", "", func(lobby string, _ any) bool {
-		entry, ok := load(lobby, id)
-		if !ok {
-			return false
-		}
-		found = true
-		page += "## Run " + path + "\n\n"
-		page += "Lobby · " + lobby + "\n\n"
-		page += "Outcome · " + entry.outcome + "\n\n"
-		page += "Floors · " + strconv.Itoa(entry.banked) + " banked, " + strconv.Itoa(entry.reached) + " reached\n\n"
-		page += "Score · " + strconv.FormatInt(entry.score, 10) + "\n\n"
-		if versus {
-			page += "Winner · " + winnerText(entry.winner) + " · " + entry.how + "\n\n"
+		if entry, ok := load(lobby, id); ok {
+			found = append(found, entry)
 		}
 		return false
 	})
-	if !found {
-		return page + "Run does not exist.\n"
+	if len(found) == 0 {
+		return page.Trail(worldName+" record", page.Web(packagePath), "Run "+path) +
+			"# " + worldName + " run " + path + "\n\n" +
+			page.Alert(page.Note, "Not recorded yet", "The door writes a run here once it ends. "+
+				page.Link("Follow the run", page.At(prefix()+"hub/v1", path))+" until then.")
 	}
-	return page
+	out := page.Trail(worldName+" record", page.Web(packagePath), "Run "+path) +
+		"# " + worldName + " run " + path + "\n\n"
+	for _, entry := range found {
+		if len(found) > 1 {
+			out += "## From " + page.Link(entry.lobby, page.Web(entry.lobby)) + "\n\n"
+		}
+		out += resultPage(entry)
+	}
+	return out
+}
+
+func homePage() string {
+	out := "# " + worldName + " record\n\n" +
+		"The door writes each " + worldName + " run here once, when it ends. Guest rooms read wins from this page's realm, " +
+		"so a new door can be allowed later without stranding them.\n\n" +
+		page.Buttons(
+			page.Button(page.At(prefix()+"hub/v1", "board"), "Boards", ""),
+			page.Button(page.Web(prefix()+"lobby/v1"), "Lobby", "outline"),
+		)
+	out += "## Boards\n\n"
+	noun := "Ranked pairs"
+	if versus {
+		noun = "Players"
+	}
+	var rows [][]string
+	for _, id := range []string{tier.Gentle, tier.Standard, tier.Hard} {
+		size := boardSize(id, true) + boardSize(id, false)
+		if tree, _ := tables.Get(id).(*avl.Tree); tree != nil {
+			size = tree.Size()
+		}
+		rows = append(rows, []string{"**" + page.Tier(id) + "**", strconv.Itoa(size), page.Link("Open the board", page.At(prefix()+"hub/v1", "board/"+id))})
+	}
+	out += page.Table([]string{"Tier", noun, " "}, rows)
+	out += "## Doors allowed to write\n\n"
+	rows = nil
+	vaults.Iterate("", "", func(vault string, value any) bool {
+		rows = append(rows, []string{page.Link(vault, page.Web(vault)), page.Link(value.(string), page.Web(value.(string)))})
+		return false
+	})
+	if len(rows) == 0 {
+		return out + "No door is allowed yet.\n"
+	}
+	return out + "Only these doors can write a result. Each writes for one Lobby.\n\n" +
+		page.Table([]string{"Door", "Lobby"}, rows)
+}
+
+func resultPage(entry stored) string {
+	id := strconv.FormatInt(entry.runID, 10)
+	var out string
+	switch {
+	case versus:
+		out = page.Alert(page.Success, page.Verdict(entry.winner, entry.how), "Recorded at "+page.Block(entry.endedAt)+".")
+	case entry.outcome == "finished":
+		body := "Every floor was cleared."
+		if entry.floors == 1 {
+			body = "The run was played to the end."
+		}
+		out = page.Alert(page.Success, "Finished", body+" Recorded at "+page.Block(entry.endedAt)+".")
+	case entry.outcome == "banked":
+		out = page.Alert(page.Success, "Banked "+page.Count(entry.banked, "floor"), "The pair kept the floors they had cleared. Recorded at "+page.Block(entry.endedAt)+".")
+	default:
+		title := "Failed"
+		if entry.floors > 1 {
+			title += " on floor " + strconv.Itoa(entry.reached)
+		}
+		out = page.Alert(page.Caution, title, page.Failure(entry.failed)+" Recorded at "+page.Block(entry.endedAt)+".")
+	}
+	facts := []string{
+		"Player A", page.Addr(entry.playerA),
+		"Player B", page.Addr(entry.playerB),
+		"Tier", page.Tier(entry.tier),
+	}
+	if !openOnly {
+		clue := "Open"
+		if entry.split {
+			clue = "Split"
+		}
+		facts = append(facts, "Clue", clue)
+	}
+	if !versus {
+		if entry.floors > 1 {
+			facts = append(facts, "Floors", strconv.Itoa(entry.banked)+" of "+strconv.Itoa(entry.floors)+" kept")
+		}
+		if entry.points > 0 || openOnly {
+			facts = append(facts, "Points", strconv.FormatInt(entry.points, 10))
+		}
+		facts = append(facts, "Score", page.Count(int(entry.score), "block"),
+			"Misses", strconv.Itoa(entry.misses), "Hints", strconv.Itoa(entry.hints))
+	}
+	rank := "Not ranked"
+	if r := RankOf(entry.lobby, entry.runID); r > 0 {
+		rank = "#" + strconv.Itoa(r) + " on the " + page.Tier(entry.tier) + " board"
+	}
+	if !versus {
+		facts = append(facts, "Rank", rank)
+	}
+	facts = append(facts, "Accepted", page.Block(entry.acceptedAt), "Ended", page.Block(entry.endedAt), "Lobby", page.Link(entry.lobby, page.Web(entry.lobby)))
+	out += page.Facts(facts...)
+	if entry.lobby == prefix()+"lobby/v1" {
+		out += page.Buttons(page.Button(page.At(prefix()+"hub/v1", id), "See the run", "outline"))
+	}
+	return out
+}
+
+func notFound() string {
+	return page.Trail(worldName+" record", page.Web(packagePath), "Not found") +
+		"# Run not found\n\n" + page.Alert(page.Caution, "Run does not exist.", "Use a run number, such as "+page.Link("run 1", page.At(packagePath, "1"))+".")
+}
+
+// prefix is this world's path, ending in a slash.
+func prefix() string {
+	return strings.TrimSuffix(packagePath, "record/v1")
 }
 
 func checked(d ResultDraft) stored {
@@ -477,17 +570,6 @@ func knownFailure(reason string) bool {
 		return true
 	default:
 		return false
-	}
-}
-
-func winnerText(seat string) string {
-	switch seat {
-	case "a":
-		return "Player A"
-	case "b":
-		return "Player B"
-	default:
-		return "a draw"
 	}
 }
 

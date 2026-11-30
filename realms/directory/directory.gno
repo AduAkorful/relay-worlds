@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"gno.land/p/nt/avl/v0"
+
+	"gno.land/p/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/relay_worlds/page/v1"
 )
 
 const (
@@ -205,52 +207,104 @@ func Guest(path string) (world, title string, hidden, exists bool) {
 
 // Render shows the directory, or one world when path is its id.
 func Render(path string) string {
-	page := "# Relay Worlds\n\n"
 	if path != "" {
-		entry, ok := worlds.Get(path).(worldEntry)
-		if !ok {
-			return page + "That world is not registered.\n"
-		}
-		page += "## " + entry.name + "\n\n"
-		page += "Status · " + entry.status + "\n\n"
-		page += "Lobby · " + entry.lobby + "\n\n"
-		page += "Record · " + entry.record + "\n\n"
-		page += "Run Hub · " + entry.hub + "\n\n"
-		page += guestLines(path)
-		return page
+		return worldPage(path)
 	}
-	if worlds.Size() == 0 {
-		page += "No worlds are listed.\n\n"
-	} else {
-		page += "## Worlds\n\n"
-		worlds.Iterate("", "", func(key string, value any) bool {
-			entry := value.(worldEntry)
-			page += "- " + entry.name + " (" + entry.status + ") · " + key + "\n"
-			return false
+	out := "# Relay Worlds\n\n" +
+		"A two-player escape room on gno.land. Each world is its own set of realms: a Lobby where " +
+		"Player A invites Player B, the rooms where they play, a door that writes the result, and a public record. " +
+		"Guest rooms by other publishers read that record and open for the pairs who won.\n\n"
+	out += "## Worlds\n\n"
+	var rows [][]string
+	worlds.Iterate("", "", func(key string, value any) bool {
+		entry := value.(worldEntry)
+		rows = append(rows, []string{
+			"**" + page.Link(entry.name, page.At(packagePath, key)) + "**",
+			statusText(entry.status),
+			page.Link("Lobby", page.Web(entry.lobby)),
+			page.Link("Runs and boards", page.Web(entry.hub)),
+			page.Link("Record", page.Web(entry.record)),
 		})
-		page += "\n"
-	}
-	page += "## Campaigns\n\n"
-	if campaigns.Size() == 0 {
-		return page + "No campaigns are listed.\n"
-	}
-	campaigns.Iterate("", "", func(key string, value any) bool {
-		entry := value.(campaignEntry)
-		page += "- " + entry.name + " (" + entry.status + ") · " + key + "\n"
 		return false
 	})
-	return page
+	if len(rows) == 0 {
+		out += "No worlds are listed.\n\n"
+	} else {
+		out += page.Table([]string{"World", "Status", "Start", "Follow", "Results"}, rows)
+	}
+	if campaigns.Size() > 0 {
+		out += "## Campaigns\n\n"
+		rows = nil
+		campaigns.Iterate("", "", func(key string, value any) bool {
+			entry := value.(campaignEntry)
+			rows = append(rows, []string{"**" + page.Link(entry.name, page.Web(entry.path)) + "**", statusText(entry.status)})
+			return false
+		})
+		out += page.Table([]string{"Campaign", "Status"}, rows)
+	}
+	out += "## Guest rooms\n\n" +
+		"Anyone can publish a guest room for a world. The room registers itself here and lists under its world. " +
+		"Its own publisher wrote it, so read its source before you sign anything in it.\n"
+	return out
 }
 
-func guestLines(world string) string {
-	lines := ""
-	eachGuest(world, 0, 50, func(path string, entry guestEntry) {
-		if lines == "" {
-			lines = "## Guest rooms\n\n"
-		}
-		lines += "- " + entry.title + " · " + path + "\n"
+func worldPage(id string) string {
+	entry, ok := worlds.Get(id).(worldEntry)
+	if !ok {
+		return page.Trail("Relay Worlds", page.Web(packagePath), "Not found") +
+			"# Not found\n\n" + page.Alert(page.Caution, "That world is not registered.", page.Link("See every world", page.Web(packagePath)))
+	}
+	out := page.Trail("Relay Worlds", page.Web(packagePath), entry.name) + "# " + page.Text(entry.name) + "\n\n"
+	switch entry.status {
+	case "soon":
+		out += page.Alert(page.Note, "Coming soon", "This world is listed but not open for new runs yet.")
+	case "retired":
+		out += page.Alert(page.Warning, "Retired", "This world takes no new runs. Its runs and its record stay readable.")
+	default:
+		out += page.Buttons(
+			page.Button(page.Help(entry.lobby, "CreateRun"), "Invite a second player", ""),
+			page.Button(page.Web(entry.lobby), "Lobby", "outline"),
+			page.Button(page.At(entry.hub, "board"), "Boards", "outline"),
+		)
+	}
+	out += page.Facts(
+		"Lobby", page.Link(entry.lobby, page.Web(entry.lobby)),
+		"Run Hub", page.Link(entry.hub, page.Web(entry.hub)),
+		"Record", page.Link(entry.record, page.Web(entry.record)),
+		"Status", statusText(entry.status),
+	)
+	out += "## Guest rooms\n\n"
+	var rows [][]string
+	eachGuest(id, 0, 50, func(path string, guest guestEntry) {
+		rows = append(rows, []string{"**" + page.Link(guest.title, page.Web(path)) + "**", page.Addr(publisherOf(path))})
 	})
-	return lines
+	if len(rows) == 0 {
+		return out + "No guest rooms are listed for this world yet.\n"
+	}
+	return out + "Each guest room is published by its own author. It opens for a run that the record marks as won.\n\n" +
+		page.Table([]string{"Room", "Published by"}, rows)
+}
+
+func statusText(status string) string {
+	switch status {
+	case "live":
+		return "Live"
+	case "soon":
+		return "Coming soon"
+	case "retired":
+		return "Retired"
+	default:
+		return page.Text(status)
+	}
+}
+
+// publisherOf is the namespace a realm path was published under.
+func publisherOf(path string) address {
+	rest := strings.TrimPrefix(path, "gno.land/r/")
+	if i := strings.Index(rest, "/"); i > 0 {
+		return address(rest[:i])
+	}
+	return address("")
 }
 
 func requireOperator(cur realm) {

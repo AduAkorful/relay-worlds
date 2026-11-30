@@ -73,7 +73,7 @@ func finish(a, b address, tierID string, floors int, accept, end int64, misses, 
 }
 
 func TestRender_emptyRecord(t *testing.T) {
-	uassert.True(t, strings.Contains(Render(""), "No results are recorded."))
+	uassert.True(t, strings.Contains(Render(""), "| **Gentle** | 0 |"))
 	uassert.Equal(t, "[]", LeaderboardMode("gentle", true, 0, 10))
 	uassert.False(t, HasWon(lobby1, 1))
 	uassert.False(t, IsMember(lobby1, 1, playerA))
@@ -116,7 +116,7 @@ func TestWriteResult_recordsAWinAndItsScore(cur realm, t *testing.T) {
 	uassert.True(t, strings.Contains(got, `"seats":{"a":"`+playerA.String()+`","b":"`+playerB.String()+`"}`))
 	uassert.Equal(t, got, PairBest(playerB, playerA, "gentle", true))
 	uassert.True(t, strings.Contains(LeaderboardMode("gentle", true, 0, 10), `"rank":1`))
-	uassert.True(t, strings.Contains(Render("1"), "Outcome · finished"))
+	uassert.True(t, strings.Contains(Render("1"), "[!SUCCESS] Finished"))
 
 	uassert.AbortsWithMessage(t, cur, "That run is already recorded.", func() {
 		write(cur, vault1, 1, draft)
@@ -262,8 +262,8 @@ func TestReplacementLobby_keepsRunNumbersApart(cur realm, t *testing.T) {
 	uassert.True(t, IsLobby(lobby2))
 	uassert.False(t, IsLobby(vault3))
 	page := Render("1")
-	uassert.True(t, strings.Contains(page, "Lobby · "+lobby1))
-	uassert.True(t, strings.Contains(page, "Lobby · "+lobby2))
+	uassert.True(t, strings.Contains(page, "## From ["+strings.ReplaceAll(lobby1, "_", "\\_")+"]"))
+	uassert.True(t, strings.Contains(page, "## From ["+strings.ReplaceAll(lobby2, "_", "\\_")+"]"))
 	// A Vault bound to the replacement Lobby cannot write Lobby v1's runs.
 	uassert.False(t, HasWon(lobby2, 2))
 	uassert.AbortsWithMessage(t, cur, "That run is already recorded.", func() {

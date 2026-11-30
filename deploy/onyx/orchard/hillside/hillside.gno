@@ -14,8 +14,10 @@ import (
 	"gno.land/p/nt/avl/v0"
 
 	"gno.land/p/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/orchard/v1"
+	"gno.land/p/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/page/v1"
 	"gno.land/p/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/puzzle/v1"
 	"gno.land/p/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/run/v1"
+	"gno.land/p/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/tier/v1"
 	"gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/orchard/lobby/v1"
 )
 
@@ -229,7 +231,7 @@ func Replay(runID int64, floor int) string {
 	return text
 }
 
-// RoomLine is the hub's sentence for the open hillside.
+// RoomLine is the hub's sentence for the open hillside, with a button to it.
 func RoomLine(runID int64) string {
 	_, room := Stage(runID)
 	if room != "orchard" {
@@ -237,13 +239,108 @@ func RoomLine(runID int64) string {
 	}
 	_, _, tierID, _ := readyRun(runID)
 	p := loadPlot(runID, hillsideOf(runID, tierID))
-	actor := "Player A"
-	if orchard.SeatFor(p.turn) == run.SeatB {
-		actor = "Player B"
+	return "**Season " + strconv.Itoa(season(p.turn)) + " of " + strconv.Itoa(orchard.Seasons) + ".** " + seatName(orchard.SeatFor(p.turn)) + " plants.\n\n" +
+		page.Buttons(page.Button(page.At(packagePath, strconv.FormatInt(runID, 10)), "Open the hillside", ""))
+}
+
+// Scene is the hillside for a gnoweb page: the map, both pouches and the almanac.
+func Scene(runID int64, floor int) string {
+	_, _, tierID, _, _, ready, exists := lobby.GetRun(runID)
+	if !exists {
+		return "Run does not exist.\n"
 	}
-	id := strconv.FormatInt(runID, 10)
-	return "**Season " + strconv.Itoa(season(p.turn)) + " of " + strconv.Itoa(orchard.Seasons) + ".** " + actor + " plants.\n\n" +
-		"[Plant](" + web(packagePath) + "$help&func=Plant&runID=" + id + ")\n"
+	if floor != 1 {
+		return "That floor is outside this tier.\n"
+	}
+	if !ready {
+		return "This run has not started.\n"
+	}
+	h := hillsideOf(runID, tierID)
+	p := loadPlot(runID, h)
+	g := gardenOf(p)
+	grown := orchard.Grown(h, g)
+	out := "**Season " + strconv.Itoa(season(p.turn)) + " of " + strconv.Itoa(orchard.Seasons) + "** · " +
+		page.Count(p.turn, "tree") + " planted · harvest **" + strconv.Itoa(orchard.Total(h, g)) + "**\n\n"
+	out += "### The hillside\n\n"
+	cells := make([]string, h.Cols*h.Rows)
+	for i, slot := range h.Slots {
+		cell := "`" + strconv.Itoa(i) + "` "
+		if kind := g.Planted[i]; kind == orchard.Empty {
+			cell += "·"
+		} else {
+			cell += treeMark(kind) + " " + strconv.Itoa(max0(grown[i]))
+		}
+		if orchard.ByStream(h, g, i) {
+			cell += " 💧"
+		}
+		if g.Frostbit[i] {
+			cell += " ❄"
+		}
+		cells[slot] = cell
+	}
+	head := make([]string, h.Cols)
+	for c := range head {
+		head[c] = string(rune('a' + c))
+	}
+	var rows [][]string
+	for r := 0; r < h.Rows; r++ {
+		rows = append(rows, cells[r*h.Cols:(r+1)*h.Cols])
+	}
+	out += page.Table(head, rows) +
+		"Each mound shows its number, its tree and what that tree grows now. 🍎 apple · 🍒 cherry · 🌲 pine · 🐝 hive · 💧 by the stream · ❄ frost-bitten.\n\n"
+	out += "### Pouches\n\n"
+	var pouch [][]string
+	for i := 0; i < orchard.Hand; i++ {
+		pouch = append(pouch, []string{"`" + strconv.Itoa(i) + "`", packetName(p.handA, i), packetName(p.handB, i)})
+	}
+	out += page.Table([]string{"Packet", "Player A", "Player B"}, pouch) +
+		strconv.Itoa(len(h.Deck)-p.drawn) + " packets are left in the bag.\n\n"
+	out += "### Almanac\n\n"
+	var almanac [][]string
+	for i, w := range h.Weather {
+		report := "—"
+		if i < len(p.reports) {
+			report = page.Text(p.reports[i])
+		}
+		almanac = append(almanac, []string{strconv.Itoa(i + 1), orchard.WeatherName(w.Kind), placeOr(w.Place), report})
+	}
+	return out + page.Table([]string{"Season", "Weather", "Where", "What happened"}, almanac)
+}
+
+func placeOr(place string) string {
+	if place == "" {
+		return "—"
+	}
+	return page.Text(place)
+}
+
+func treeMark(kind int) string {
+	switch kind {
+	case orchard.Apple:
+		return "🍎"
+	case orchard.Cherry:
+		return "🍒"
+	case orchard.Pine:
+		return "🌲"
+	case orchard.Hive:
+		return "🐝"
+	default:
+		return ""
+	}
+}
+
+func packetName(hand []int, i int) string {
+	if i >= len(hand) {
+		return "—"
+	}
+	return treeMark(hand[i]) + " " + orchard.TreeName(hand[i])
+}
+
+func seatName(seat string) string {
+	if seat == run.SeatB {
+		return "Player B"
+	}
+	return "Player A"
 }
 
 // Stage reports the open room: orchard while trees are still to plant, then finale, or ended.
@@ -332,24 +429,82 @@ func PuzzleVersion() string { return orchard.Version() }
 // Tiers is this kind's difficulty table.
 func Tiers() string { return orchard.Tiers() }
 
-// Render shows one run's hillside.
+// Render explains the game, or shows one run's hillside when path is its number.
 func Render(path string) string {
-	page := "# " + worldName + "\n\n"
+	prefix := strings.TrimSuffix(packagePath, "hillside/v1")
+	hub := prefix + "hub/v1"
 	if path == "" {
-		return page + "Open a run from the " + worldName + " Lobby, then add a colon and its number to this page.\n"
+		return rulesPage(prefix)
 	}
 	id, err := strconv.ParseInt(path, 10, 64)
 	if err != nil || id < 1 || strconv.FormatInt(id, 10) != path {
-		return page + "Run does not exist.\n"
+		return missingRun(prefix)
 	}
-	_, _, _, _, _, ready, exists := lobby.GetRun(id)
+	_, _, tierID, _, _, ready, exists := lobby.GetRun(id)
 	if !exists {
-		return page + "Run does not exist.\n"
+		return missingRun(prefix)
 	}
+	out := page.Trail(worldName+" runs", page.Web(hub), "Run "+path, page.At(hub, path), "Hillside") +
+		"# " + worldName + " · run " + path + "\n\n"
 	if !ready {
-		return page + "## Run " + path + "\n\nThis run is not ready.\n"
+		return out + page.Alert(page.Note, "Not started", "This run has not started. "+page.Link("See the invitation", page.At(prefix+"lobby/v1", path))+".")
 	}
-	return page + "## Run " + path + "\n\n" + Replay(id, 1) + "\n" + RoomLine(id)
+	vault := page.Button(page.At(prefix+"vault/v1", path), "Go to the vault", "")
+	_, room := Stage(id)
+	switch room {
+	case "ended":
+		out += page.Alert(page.Caution, "This run has ended", page.Failure("budget")+" The vault writes it to the record.\n\n"+vault)
+	case "finale":
+		out += page.Alert(page.Success, "The harvest is in", "Either player opens the vault to write the harvest to the record.\n\n"+vault)
+	default:
+		p := loadPlot(id, hillsideOf(id, tierID))
+		body := "Only that player's wallet can plant. Pick a packet from the pouch by its number and an empty mound by its number."
+		if budget := orchard.Budget(tierID); budget > 0 {
+			if _, at, ok := lobby.Heights(id); ok {
+				body += " The hillside's budget ends at " + page.Block(at+int64(budget)) + "."
+			}
+		}
+		buttons := []string{page.Button(page.Help(packagePath, "Plant", "runID", path), "Plant", "")}
+		if budgetExpired(id, tierID) {
+			buttons = append(buttons, page.Button(page.Help(packagePath, "Settle", "runID", path, "reason", ""), "Record the passed budget", "caution"))
+		}
+		out += page.Alert(page.Info, "Season "+strconv.Itoa(season(p.turn))+": "+seatName(orchard.SeatFor(p.turn))+" plants", body+"\n\n"+page.Buttons(buttons...))
+	}
+	return out + Scene(id, 1)
+}
+
+func rulesPage(prefix string) string {
+	out := "# " + worldName + "\n\n" +
+		"Two players share one hillside of mounds for eight seasons. Each season both plant one tree from their own pouch of three packets, " +
+		"then the season's weather strikes. Everything is in the open: the hillside, both pouches and the whole almanac. " +
+		"The final harvest is the run's score.\n\n" +
+		"## Trees\n\n" +
+		"- 🍎 **Apple** grows 3 beside the stream and 1 elsewhere.\n" +
+		"- 🍒 **Cherry** grows 1 for each planted neighbour.\n" +
+		"- 🌲 **Pine** grows 4 with no planted neighbour, otherwise 1. It shelters the cherries next to it from frost.\n" +
+		"- 🐝 **Hive** grows nothing, but apples and cherries next to it grow double.\n\n" +
+		"## Weather\n\n" +
+		"- **Frost** halves every cherry in its zone for good, unless a pine stands next to it.\n" +
+		"- **Flood** washes away every hive by running water in its zone. The mound is free again.\n" +
+		"- **Drought** dries its stretch of the stream for good.\n\n" +
+		"## Tiers\n\n"
+	var rows [][]string
+	for _, id := range []string{tier.Gentle, tier.Standard, tier.Hard} {
+		budget := "no limit"
+		if n := orchard.Budget(id); n > 0 {
+			budget = page.Count(n, "block")
+		}
+		rows = append(rows, []string{"**" + page.Tier(id) + "**", budget})
+	}
+	out += page.Table([]string{"Tier", "Budget for the hillside"}, rows) +
+		"Harder tiers bring more frost, floods and droughts.\n\n"
+	return out + "Open a run's hillside by adding a colon and its number to this page's address, or " +
+		page.Link("follow a run", page.Web(prefix+"hub/v1")) + ".\n\n" +
+		page.Buttons(page.Button(page.Web(prefix+"lobby/v1"), "Start in the Lobby", ""))
+}
+
+func missingRun(prefix string) string {
+	return "# Run not found\n\n" + page.Alert(page.Caution, "Run does not exist.", "Use a run number from the "+page.Link("Lobby", page.Web(prefix+"lobby/v1"))+".")
 }
 
 func hillsideOf(runID int64, tierID string) orchard.Hillside {
@@ -495,6 +650,3 @@ func max0(n int) int {
 	return n
 }
 
-func web(path string) string {
-	return strings.TrimPrefix(path, "gno.land")
-}

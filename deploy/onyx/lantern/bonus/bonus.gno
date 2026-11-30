@@ -6,9 +6,10 @@ package bonus
 
 import (
 	"strconv"
-	"strings"
 
 	"gno.land/p/nt/avl/v0"
+
+	"gno.land/p/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/page/v1"
 
 	"gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/directory/v1"
 	"gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/lantern/record/v1"
@@ -74,28 +75,32 @@ func entryKey(lobby string, runID int64) string {
 	return lobby + " " + strconv.FormatInt(runID, 10)
 }
 
-// Render displays the room for the canonical decimal run ID.
+// Render explains the room, or shows one run's door into it.
 func Render(path string) string {
-	page := "# " + title + "\n\n"
 	if path == "" {
-		return page + "Open this room with your run ID. Add a colon and the run ID to this page's URL.\n"
+		return "# " + page.Text(title) + "\n\n" +
+			"A guest room. It opens for a pair whose run the world's record marks as won, finished or banked. " +
+			"Either player enters once, and the room's closing lines then show on the run's page.\n\n" +
+			"This room was published separately from the world's rooms, under its own namespace. It only reads the record.\n\n" +
+			"Open your run's door by adding a colon and the run's number to this page's address, or " +
+			page.Link("find your run", page.Web(hubPath)) + ".\n"
 	}
 	runID, err := strconv.ParseInt(path, 10, 64)
 	if err != nil || runID <= 0 || strconv.FormatInt(runID, 10) != path {
-		return page + "Enter a valid run ID.\n"
+		return "# " + page.Text(title) + "\n\n" + page.Alert(page.Caution, "Enter a valid run ID.", "Use the run's number, such as "+page.Link(":1", page.At(packagePath, "1"))+".")
 	}
-	page += "## Run " + path + "\n\n[Back to the run](" + web(hubPath) + ":" + path + ")\n\n"
+	out := page.Trail("Run "+path, page.At(hubPath, path), page.Text(title)) + "# " + page.Text(title) + "\n\n"
 	if !record.HasWon(lobbyPath, runID) {
-		return page + "**Awaiting Vault win.** Open the Vault to unlock the epilogue.\n"
+		return out + page.Alert(page.Note, "Awaiting Vault win.", "This room opens once the run's vault is opened on a win.\n\n"+
+			page.Button(page.At(hubPath, path), "Back to the run", "outline"))
 	}
 	if HasEntered(lobbyPath, runID) {
-		return page + Epilogue(lobbyPath, runID) + "\n"
+		return out + "> " + page.Text(Epilogue(lobbyPath, runID)) + "\n\n" +
+			page.Buttons(page.Button(page.At(hubPath, path), "Back to the run", "outline"))
 	}
-	base := web(packagePath)
-	return page + "**Ready to enter.** Either team member can unlock the epilogue.\n\n" +
-		"[Enter the bonus room](" + base + "$help&func=Enter&lobby=" + lobbyPath + "&runID=" + path + ")\n"
-}
-
-func web(path string) string {
-	return strings.TrimPrefix(path, "gno.land")
+	return out + page.Alert(page.Success, "Ready to enter.", "The run was won. Either player can enter and unlock the closing lines.\n\n"+
+		page.Buttons(
+			page.Button(page.Help(packagePath, "Enter", "lobby", lobbyPath, "runID", path), "Enter the room", ""),
+			page.Button(page.At(hubPath, path), "Back to the run", "outline"),
+		))
 }

@@ -15,6 +15,7 @@ import (
 
 	"gno.land/p/nt/avl/v0"
 
+	"gno.land/p/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/page/v1"
 	"gno.land/p/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/puzzle/v1"
 	"gno.land/p/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/run/v1"
 	"gno.land/p/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/tier/v1"
@@ -449,7 +450,7 @@ func Replay(runID int64, floor int) string {
 	return text + "\n\n" + misses
 }
 
-// RoomLine is the hub's sentence for the open code or switch room.
+// RoomLine is the hub's sentence for the open code or switch room, with a button to it.
 func RoomLine(runID int64) string {
 	floor, room := Stage(runID)
 	id := strconv.FormatInt(runID, 10)
@@ -459,7 +460,7 @@ func RoomLine(runID int64) string {
 			actor = "Player B"
 		}
 		return "**Floor " + strconv.Itoa(floor) + " · switches.** " + actor + " sets the order.\n\n" +
-			"[Open Switch Room](" + web(switchPath()) + ":" + id + ")\n"
+			page.Buttons(page.Button(page.At(switchPath(), id), "Open the Switch Room", ""))
 	}
 	if room != "code" {
 		return ""
@@ -469,7 +470,62 @@ func RoomLine(runID int64) string {
 		actor = "Player B"
 	}
 	return "**Floor " + strconv.Itoa(floor) + " · code.** " + actor + " solves the Signal Room.\n\n" +
-		"[Open Signal Room](" + web(packagePath) + ":" + id + ")\n"
+		page.Buttons(page.Button(page.At(packagePath, id), "Open the Signal Room", ""))
+}
+
+// Scene is one floor for a gnoweb page: what is solved, the clue when it is public, and the counts.
+func Scene(runID int64, floor int) string {
+	_, _, tierID, split, _, ready, exists := lobby.GetRun(runID)
+	if !exists {
+		return "Run does not exist.\n"
+	}
+	if floor < 1 || floor > tier.Floors(tierID) {
+		return "That floor is outside this tier.\n"
+	}
+	if !ready {
+		return "This run has not started.\n"
+	}
+	state := loadFloor(runID, floor)
+	_, banked := keptRun(runID)
+	out := ""
+	switch {
+	case state.codeAt != 0:
+		code := puzzle.GenerateCode(seed(runID, floor), keyBytes(state.revealed), tierID, floor)
+		out += "The code was **" + code.Word + "**.\n\n" + lights(code)
+		if state.order != "" {
+			out += "Switch order: **" + state.order + "**\n\n"
+		}
+	case banked:
+		out += "The floors are clear. This floor was not played.\n\n"
+	case !codeOpen(runID, floor):
+		out += "This floor is not reached yet.\n\n"
+	case split:
+		out += page.Alert(page.Note, "Sealed", "Each player holds half of this clue in the player app. It is shown here once the code is solved.")
+	default:
+		code := puzzle.GenerateCode(seed(runID, floor), puzzle.OpenKey(), tierID, floor)
+		out += "Read each light as its letter to spell the code.\n\n" + lights(code)
+	}
+	attempts := "no limit"
+	if limit := tier.Attempts(tierID); limit > 0 {
+		attempts = strconv.Itoa(limit) + " per room"
+	}
+	return out + page.Table([]string{"Room", "Solved", "Misses", "Hints"}, [][]string{
+		{"Code", page.Block(state.codeAt), strconv.Itoa(state.missCode), strconv.Itoa(state.hintCode)},
+		{"Switches", page.Block(state.sequenceAt), strconv.Itoa(state.missSequence), strconv.Itoa(state.hintSequence)},
+	}) + "Attempts: " + attempts + ".\n"
+}
+
+// lights is the clue's row of lights and its legend.
+func lights(code puzzle.Code) string {
+	var chips []string
+	for _, c := range code.Sequence {
+		chips = append(chips, "`"+c+"`")
+	}
+	var rows [][]string
+	for i := range code.Letters {
+		rows = append(rows, []string{"**" + code.Letters[i] + "**", code.Colors[i]})
+	}
+	return "Lights: " + strings.Join(chips, " → ") + "\n\n" + page.Table([]string{"Letter", "Colour"}, rows)
 }
 
 func missLine(runID int64, floor int) string {
@@ -478,25 +534,135 @@ func missLine(runID int64, floor int) string {
 		"Hints · " + strconv.Itoa(hintCode) + " code, " + strconv.Itoa(hintSequence) + " sequence\n"
 }
 
-func web(path string) string {
-	return strings.TrimPrefix(path, "gno.land")
-}
-
-// Render shows one run's open room.
+// Render shows how the room works, or one run's room when path is its number.
 func Render(path string) string {
-	page := "# Signal Room\n\n"
 	if path == "" {
-		return page + "Open a run from the " + worldName + " Lobby, then add a colon and its number to this page.\n"
+		return rulesPage()
 	}
 	id, err := strconv.ParseInt(path, 10, 64)
 	if err != nil || id < 1 || strconv.FormatInt(id, 10) != path {
-		return page + "Run does not exist.\n"
+		return missingRun()
 	}
-	if _, _, _, _, _, _, exists := lobby.GetRun(id); !exists {
-		return page + "Run does not exist.\n"
+	_, _, tierID, split, accepted, ready, exists := lobby.GetRun(id)
+	if !exists {
+		return missingRun()
 	}
-	floor, room := Stage(id)
-	return page + "## Run " + path + "\n\nFloor " + strconv.Itoa(floor) + " · " + room + "\n"
+	out := page.Trail(worldName+" runs", page.Web(prefix()+"hub/v1"), "Run "+path, page.At(prefix()+"hub/v1", path), "Signal Room") +
+		"# Signal Room · run " + path + "\n\n"
+	if !ready {
+		body := "Player B has not accepted the invitation yet."
+		if accepted {
+			body = "The run is waiting for its stake."
+		}
+		return out + page.Alert(page.Note, "Not started", body+" "+page.Link("See the invitation", page.At(prefix()+"lobby/v1", path))+".")
+	}
+	floor, room := stageOf(id, tierID)
+	switch room {
+	case "ended":
+		reason, _, _ := Ended(id)
+		out += page.Alert(page.Caution, "This run ended on floor "+strconv.Itoa(floor), page.Failure(reason)+" "+page.Link("See the run", page.At(prefix()+"hub/v1", path))+".")
+	case "banked", "finale":
+		out += page.Alert(page.Success, "The floors are clear", "Either player can open the vault.\n\n"+
+			page.Button(page.Help(doorPath(), "OpenVault", "runID", path), "Open the vault", ""))
+	case "sequence":
+		actor := "Player A"
+		if run.Seat(floor, run.Sequence) == run.SeatB {
+			actor = "Player B"
+		}
+		out += page.Alert(page.Tip, "Floor "+strconv.Itoa(floor)+": the code is solved", actor+" sets the switches next.\n\n"+
+			page.Button(page.At(switchPath(), path), "Open the Switch Room", ""))
+	default:
+		out += page.Alert(page.Info, "Floor "+strconv.Itoa(floor)+": "+seatName(run.Seat(floor, run.Code))+" enters the code", codeBody(id, floor, tierID, split, path))
+	}
+	return out + "## Floor " + strconv.Itoa(floor) + "\n\n" + Scene(id, floor)
+}
+
+func codeBody(id int64, floor int, tierID string, split bool, path string) string {
+	state := loadFloor(id, floor)
+	body := "Only that player's wallet can enter it. " + triesLine(tierID, state.missCode) + " " +
+		"Hints taken: " + strconv.Itoa(state.hintCode) + " of " + strconv.Itoa(tier.HintLevels(tierID)) + "."
+	if budget := tier.Budget(tierID); budget > 0 {
+		if start := floorStart(id, floor); start > 0 {
+			body += " The floor's budget ends at " + page.Block(start+int64(budget)) + "."
+		}
+	}
+	body += "\n\n"
+	f := strconv.Itoa(floor)
+	if split {
+		return body + "This run is split. Enter the code from the player app, which holds your floor key.\n\n" +
+			page.Button(page.Help(packagePath, "Hint", "runID", path, "floor", f), "Take a hint", "outline")
+	}
+	return body + page.Buttons(
+		page.Button(page.Help(packagePath, "Solve", "runID", path, "floor", f), "Enter the code", ""),
+		page.Button(page.Help(packagePath, "Hint", "runID", path, "floor", f), "Take a hint", "outline"),
+	)
+}
+
+func triesLine(tierID string, misses int) string {
+	limit := tier.Attempts(tierID)
+	if limit == 0 {
+		return "Tries: no limit."
+	}
+	left := limit - misses
+	if left < 0 {
+		left = 0
+	}
+	return "Tries left: " + strconv.Itoa(left) + " of " + strconv.Itoa(limit) + "."
+}
+
+func floorStart(runID int64, floor int) int64 {
+	if floor > 1 {
+		return loadFloor(runID, floor-1).sequenceAt
+	}
+	_, at, _ := lobby.Heights(runID)
+	return at
+}
+
+func seatName(seat string) string {
+	if seat == run.SeatB {
+		return "Player B"
+	}
+	return "Player A"
+}
+
+func rulesPage() string {
+	out := "# Signal Room\n\n" +
+		"Each " + worldName + " floor has two rooms, played by the two players in turn.\n\n" +
+		"1. **Signal Room.** One player reads a row of coloured lights and a legend of letters, and enters the word the lights spell.\n" +
+		"2. **Switch Room.** Solving the code reveals a switch order. The other player sets the switches in that order.\n" +
+		"3. **Next floor.** The players swap rooms on every floor. Between floors they can agree to bank the floors cleared so far.\n\n" +
+		"A wrong code or order is recorded as a miss. Hints help and add blocks to the score. " +
+		"On a split run each player sees only half of every clue, so the two have to talk.\n\n" +
+		"## Tiers\n\n"
+	var rows [][]string
+	for _, id := range []string{tier.Gentle, tier.Standard, tier.Hard} {
+		attempts, budget := "no limit", "no limit"
+		if n := tier.Attempts(id); n > 0 {
+			attempts = strconv.Itoa(n)
+		}
+		if n := tier.Budget(id); n > 0 {
+			budget = page.Count(n, "block")
+		}
+		clue := "split or open"
+		if tier.SplitLocked(id) {
+			clue = "split"
+		}
+		rows = append(rows, []string{"**" + page.Tier(id) + "**", strconv.Itoa(tier.Floors(id)), attempts, strconv.Itoa(tier.HintLevels(id)), budget, clue})
+	}
+	out += page.Table([]string{"Tier", "Floors", "Tries per room", "Hints per room", "Budget per floor", "Clue"}, rows)
+	return out + "Open a run's room by adding a colon and its number to this page's address, or "+
+		page.Link("follow a run", page.Web(prefix()+"hub/v1")) + ".\n\n" +
+		page.Buttons(page.Button(page.Web(prefix()+"lobby/v1"), "Start in the Lobby", ""))
+}
+
+func missingRun() string {
+	return page.Trail("Signal Room", page.Web(packagePath), "Not found") + "# Run not found\n\n" +
+		page.Alert(page.Caution, "Run does not exist.", "Use a run number from the "+page.Link("Lobby", page.Web(prefix()+"lobby/v1"))+".")
+}
+
+// prefix is this world's path, ending in a slash.
+func prefix() string {
+	return strings.TrimSuffix(packagePath, "signal/v1")
 }
 
 func acceptKey(cur realm, runID int64, split bool, have, key string) string {

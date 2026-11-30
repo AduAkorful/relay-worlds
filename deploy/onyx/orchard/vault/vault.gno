@@ -15,6 +15,7 @@ import (
 
 	"gno.land/p/nt/avl/v0"
 
+	"gno.land/p/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/page/v1"
 	"gno.land/p/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/tier/v1"
 	"gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/orchard/lobby/v1"
 	"gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/orchard/record/v1"
@@ -171,42 +172,64 @@ func Kept(runID int64) (floors int, at int64, yes bool) {
 	return held.floors, held.at, true
 }
 
-// Render shows whether the run can bank or open.
+// Render shows how the door works, or one run's door when path is its number.
 func Render(path string) string {
-	page := "# " + worldName + " Vault\n\n"
+	prefix := strings.TrimSuffix(packagePath, "vault/v1")
+	hub := prefix + "hub/v1"
 	if path == "" {
-		return page + "Open a run from the " + worldName + " Lobby, then add a colon and its number to this page.\n"
+		return "# " + worldName + " Vault\n\n" +
+			"The door at the end of every " + worldName + " run. Either player opens it once the run is over, " +
+			"and it writes the run's one result to the " + page.Link("record", page.Web(prefix+"record/v1")) + ". " +
+			"Where a world has floors, the two players can also agree here to bank the floors they have cleared and stop.\n\n" +
+			"Open a run's door by adding a colon and its number to this page's address, or " + page.Link("follow a run", page.Web(hub)) + ".\n"
 	}
 	id, err := strconv.ParseInt(path, 10, 64)
 	if err != nil || id < 1 || strconv.FormatInt(id, 10) != path {
-		return page + "Run does not exist.\n"
+		return missingRun(prefix)
 	}
-	if _, _, _, _, _, _, exists := lobby.GetRun(id); !exists {
-		return page + "Run does not exist.\n"
+	_, _, _, _, _, ready, exists := lobby.GetRun(id)
+	if !exists {
+		return missingRun(prefix)
 	}
+	out := page.Trail(worldName+" runs", page.Web(hub), "Run "+path, page.At(hub, path), "Vault") +
+		"# " + worldName + " Vault · run " + path + "\n\n"
+	open := page.Button(page.Help(packagePath, "OpenVault", "runID", path), "Open the vault", "")
+	result := page.Button(page.At(prefix+"record/v1", path), "See the result", "outline")
 	if end, yes := loadClosed(id); yes {
 		if end.outcome == "failed" {
-			return page + "## Run " + path + "\n\nThis run has ended.\n"
+			return out + page.Alert(page.Caution, "This run has ended", "Its failure is written in the record.\n\n"+result)
 		}
-		return page + "## Run " + path + "\n\n**Vault open.**\n"
+		return out + page.Alert(page.Success, "Vault open", "The result is written in the record.\n\n"+result)
+	}
+	if !ready {
+		return out + page.Alert(page.Note, "Not started", "This run has not started. "+page.Link("See the invitation", page.At(prefix+"lobby/v1", path))+".")
 	}
 	if held, yes := loadKept(id); yes {
-		return page + "## Run " + path + "\n\n**Banked.** " + strconv.Itoa(held.floors) + " floors kept. Either player can open the vault.\n"
+		return out + page.Alert(page.Success, "Banked "+page.Count(held.floors, "floor"), "Both players agreed at "+page.Block(held.at)+
+			". Either player can open the vault to write the result.\n\n"+open)
 	}
-	if _, _, yes := floorRoom.Ended(id); yes {
-		return page + "## Run " + path + "\n\nThis run has ended.\n"
+	if reason, floor, yes := floorRoom.Ended(id); yes {
+		return out + page.Alert(page.Caution, "This run ended on floor "+strconv.Itoa(floor),
+			page.Failure(reason)+" Either player can open the vault to write the failure to the record.\n\n"+open)
 	}
-	floor, room := floorRoom.Stage(id)
-	if room == "finale" {
-		return page + "## Run " + path + "\n\n**Ready to open.** The floors are clear.\n"
+	if _, room := floorRoom.Stage(id); room == "finale" {
+		return out + page.Alert(page.Success, "Ready to open", "The run is over. Either player can open the vault to write the result.\n\n"+open)
 	}
-	if BankOf(id) != "" {
-		return page + "## Run " + path + "\n\nA bank is proposed.\n"
+	if cleared, between := between(id); between {
+		bank := page.Help(packagePath, "Bank", "runID", path)
+		if offer, live := liveProposal(id, cleared); live && BankOf(id) != "" {
+			return out + page.Alert(page.Warning, "A bank of "+page.Count(offer.atFloor, "floor")+" is proposed",
+				page.Addr(offer.by)+" proposed it. The other player confirms with the same call, or plays on to cancel it.\n\n"+
+					page.Button(bank, "Confirm the bank", ""))
+		}
+		return out + page.Alert(page.Tip, "Between floors", page.Count(cleared, "floor")+" cleared. Either player can propose to bank them and stop here. "+
+			"The other player has to confirm.\n\n"+page.Buttons(page.Button(bank, "Propose a bank", "outline"), page.Button(page.At(hub, path), "Play on", "outline")))
 	}
-	if cleared, yes := floorRoom.BankOpen(id); yes {
-		return page + "## Run " + path + "\n\nBetween floors. " + strconv.Itoa(cleared) + " cleared.\n"
-	}
-	return page + "## Run " + path + "\n\nFloor " + strconv.Itoa(floor) + " is open.\n"
+	return out + page.Alert(page.Info, "In play", "The vault opens when the run is over. "+page.Link("See where the run is", page.At(hub, path))+".")
+}
+
+func missingRun(prefix string) string {
+	return "# Run not found\n\n" + page.Alert(page.Caution, "Run does not exist.", "Use a run number from the "+page.Link("Lobby", page.Web(prefix+"lobby/v1"))+".")
 }
 
 func recordEnd(cur realm, runID int64) (string, string) {

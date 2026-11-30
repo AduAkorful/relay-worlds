@@ -128,6 +128,7 @@ copy_pkg "$repo/realms/lib/tier" lib/tier
 copy_pkg "$repo/realms/lib/board" lib/board
 copy_pkg "$repo/realms/lib/puzzle" lib/puzzle
 copy_pkg "$repo/realms/lib/progress" lib/progress
+copy_pkg "$repo/realms/lib/page" lib/page
 for line in "${worlds[@]}"; do
   IFS='|' read -r _ _ _ kind _ <<<"$line"
   if [[ ( $kind == orchard || $kind == duel ) && ! -d $output/lib/$kind ]]; then

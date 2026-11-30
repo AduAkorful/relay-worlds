@@ -90,7 +90,7 @@ func TestOpenVault_recordsTheWinner(cur realm, t *testing.T) {
 	winner, how := hall.Winner(id)
 	uassert.Equal(t, "b", winner)
 	uassert.Equal(t, "mate", how)
-	uassert.True(t, strings.Contains(hub.Render(strconv.FormatInt(id, 10)), "**The game is over.**"))
+	uassert.True(t, strings.Contains(hub.Render(strconv.FormatInt(id, 10)), "[!SUCCESS] The game is over."))
 	at(end + 30)
 	testing.SetRealm(testing.NewUserRealm(playerA))
 	outcome, _ := vault.OpenVault(cross(cur), id)
@@ -104,7 +104,7 @@ func TestOpenVault_recordsTheWinner(cur realm, t *testing.T) {
 	table := record.Standings("gentle", 0, 10)
 	uassert.True(t, strings.HasPrefix(table, `[{"rank":1,"player":"`+playerB.String()+`","wins":1,"draws":0,"losses":0,"points":2}`))
 	uassert.True(t, strings.Contains(record.StandingOf(playerA, "gentle"), `"losses":1`))
-	uassert.True(t, strings.Contains(hub.Render("board/gentle"), "1 won, 0 drawn, 0 lost · 2 points"))
+	uassert.True(t, strings.Contains(hub.Render("board/gentle"), "| 1 | 0 | 0 | **2** |"))
 	// The guest room admits both seats of a game that was played out.
 	testing.SetRealm(testing.NewUserRealm(playerA))
 	bonus.Enter(cross(cur), lobbyPath, id)

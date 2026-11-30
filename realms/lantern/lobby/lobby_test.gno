@@ -90,8 +90,8 @@ func chain() (k0, k1, k2 string) {
 
 func TestRender_emptyLobby(t *testing.T) {
 	page := Render("")
-	uassert.True(t, strings.Contains(page, "$help&func=CreateRun"))
-	uassert.True(t, strings.Contains(page, "No runs have been created."))
+	uassert.True(t, strings.Contains(page, "$help&amp;func=CreateRun"))
+	uassert.True(t, strings.Contains(page, "No runs have been created yet."))
 	uassert.Equal(t, "", Purse())
 }
 
@@ -134,8 +134,8 @@ func TestCreateAndAccept_recordsTierSplitHeightsAndKeys(cur realm, t *testing.T)
 	uassert.Equal(t, int64(10), created)
 	uassert.Equal(t, int64(0), acceptedAt)
 	uassert.True(t, strings.Contains(Keys(id), `"pubA":"`+pubA+`"`))
-	uassert.True(t, strings.Contains(Render(strconv.FormatInt(id, 10)), "Tier · gentle"))
-	uassert.True(t, strings.Contains(Render(strconv.FormatInt(id, 10)), "The clue is split."))
+	uassert.True(t, strings.Contains(Render(strconv.FormatInt(id, 10)), "- **Tier** · Gentle"))
+	uassert.True(t, strings.Contains(Render(strconv.FormatInt(id, 10)), "Waiting for Player B"))
 
 	uassert.AbortsWithMessage(t, cur, "Only the invited wallet can accept this run.", func() {
 		accept(cur, playerA, id, pubB, k0, 12)
@@ -167,13 +167,15 @@ func TestCreateAndAccept_recordsTierSplitHeightsAndKeys(cur realm, t *testing.T)
 
 func TestOpenRun_usesThePublicKey(cur realm, t *testing.T) {
 	id := create(cur, playerA, playerB, "gentle", false, 0, "", 20)
+	uassert.True(t, strings.Contains(Render(strconv.FormatInt(id, 10)), "$help&amp;func=AcceptRun&amp;runID="))
 	accept(cur, playerB, id, "", "", 21)
 	_, _, _, split, _, ready, _ := GetRun(id)
 	uassert.False(t, split)
 	uassert.True(t, ready)
 	head, _ := Head(id)
 	uassert.Equal(t, hex.EncodeToString(puzzle.OpenKey()), head)
-	uassert.True(t, strings.Contains(Render(strconv.FormatInt(id, 10)), "The clue is open."))
+	uassert.True(t, strings.Contains(Render(strconv.FormatInt(id, 10)), "Open: both players see the whole clue"))
+	uassert.True(t, strings.Contains(Render(strconv.FormatInt(id, 10)), "Invitation accepted"))
 	uassert.AbortsWithMessage(t, cur, "This run is not split.", func() {
 		noteHead(cur, roomPath, id, pubA)
 	})

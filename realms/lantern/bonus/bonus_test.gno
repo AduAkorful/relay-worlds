@@ -141,13 +141,13 @@ func TestRender_states(cur realm, t *testing.T) {
 	write(cur, id, a, b, "finished", 3, 3, "")
 	label := strconv.FormatInt(id, 10)
 
-	uassert.True(t, strings.Contains(Render(""), "Add a colon and the run ID"))
+	uassert.True(t, strings.Contains(Render(""), "adding a colon and the run's number"))
 	page := Render(label)
-	uassert.True(t, strings.Contains(page, "**Ready to enter.**"))
-	uassert.True(t, strings.Contains(page, "[Back to the run](/r/"+operator+"/relay_worlds/lantern/hub/v1:"+label+")"))
-	uassert.True(t, strings.Contains(page, "$help&func=Enter&lobby="+lobbyPath+"&runID="+label+")"))
+	uassert.True(t, strings.Contains(page, "[!SUCCESS] Ready to enter."))
+	uassert.True(t, strings.Contains(page, `href="/r/`+operator+`/relay_worlds/lantern/hub/v1:`+label+`" label="Back to the run"`))
+	uassert.True(t, strings.Contains(page, "$help&amp;func=Enter&amp;lobby="+lobbyPath+"&amp;runID="+label))
 	missing := takeID()
-	uassert.True(t, strings.Contains(Render(strconv.FormatInt(missing, 10)), "**Awaiting Vault win.**"))
+	uassert.True(t, strings.Contains(Render(strconv.FormatInt(missing, 10)), "[!NOTE] Awaiting Vault win."))
 	enter(cur, b, id)
 	uassert.True(t, strings.Contains(Render(label), epilogue))
 	for _, bad := range []string{"0", "01", "x"} {

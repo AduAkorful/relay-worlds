@@ -79,7 +79,11 @@ func TestRegisterWorld_operatorOnly(cur realm, t *testing.T) {
 	uassert.True(t, strings.Contains(got, `"id":"lantern"`))
 	uassert.True(t, strings.Contains(got, `"status":"live"`))
 	uassert.True(t, strings.Contains(got, `"lobby":"`+lobbyPath+`"`))
-	uassert.True(t, strings.Contains(Render(""), "The Lantern Relay (live)"))
+	home := Render("")
+	uassert.True(t, strings.Contains(home, "[The Lantern Relay](/r/"))
+	uassert.True(t, strings.Contains(home, "| Live |"))
+	uassert.True(t, strings.Contains(Render("lantern"), "$help&amp;func=CreateRun"))
+	uassert.True(t, strings.Contains(Render("nope"), "That world is not registered."))
 
 	uassert.AbortsWithMessage(t, cur, "That world is already registered.", func() {
 		registerWorld(cur, operator, "lantern", "The Lantern Relay", "live")
@@ -120,6 +124,12 @@ func TestRegisterGuestRoom_recordsTheCallerPath(cur realm, t *testing.T) {
 	uassert.Equal(t, "lantern", world)
 	uassert.Equal(t, "The keeper's epilogue", title)
 	uassert.False(t, hidden)
+
+	// A guest's title is third-party text. It shows as text, never as a button or a link.
+	registerGuest(cur, "gno.land/r/g1guest/relay_worlds/odd/v1", "lantern", "<gno-button href=x label=y /> [go](/x)")
+	world_page := Render("lantern")
+	uassert.True(t, strings.Contains(world_page, `\<gno-button href=x label=y /\> \[go\]\(/x\)`))
+	hideGuest(cur, operator, "gno.land/r/g1guest/relay_worlds/odd/v1")
 }
 
 func TestHideGuestRoom_dropsItFromTheList(cur realm, t *testing.T) {
@@ -147,7 +157,7 @@ func TestRegisterCampaign_keepsKind(cur realm, t *testing.T) {
 	uassert.True(t, strings.Contains(got, `"id":"season"`))
 	uassert.True(t, strings.Contains(got, `"status":"soon"`))
 	uassert.True(t, strings.Contains(got, `"path":"`+seasonPath+`"`))
-	uassert.True(t, strings.Contains(Render("lantern"), "Status · retired"))
+	uassert.True(t, strings.Contains(Render("lantern"), "[!WARNING] Retired"))
 }
 
 func changeWorldPath(cur realm) {

@@ -126,7 +126,7 @@ func TestBank_needsBothSeatsAndDiesOnTheNextMove(cur realm, t *testing.T) {
 	uassert.Equal(t, "proposed", outcome)
 	uassert.Equal(t, "", reason)
 	uassert.True(t, strings.Contains(BankOf(id), a.String()))
-	uassert.True(t, strings.Contains(Render(strconv.FormatInt(id, 10)), "A bank is proposed."))
+	uassert.True(t, strings.Contains(Render(strconv.FormatInt(id, 10)), "A bank of 1 floor is proposed"))
 	uassert.AbortsWithMessage(t, cur, "Your partner must confirm the bank.", func() {
 		bank(cur, a, id, 104)
 	})
@@ -184,7 +184,7 @@ func TestBank_needsBothSeatsAndDiesOnTheNextMove(cur realm, t *testing.T) {
 	// 4 blocks plus one gentle hint.
 	uassert.True(t, strings.Contains(got, `"score":19`))
 	uassert.True(t, strings.Contains(got, `"ranked":true`))
-	uassert.True(t, strings.Contains(Render(strconv.FormatInt(id, 10)), "Vault open."))
+	uassert.True(t, strings.Contains(Render(strconv.FormatInt(id, 10)), "Vault open"))
 
 	outcome, _ = open(cur, a, id, 121)
 	uassert.Equal(t, "opened", outcome)
@@ -303,7 +303,7 @@ func TestOpenVault_recordsAFailure(cur realm, t *testing.T) {
 	uassert.AbortsWithMessage(t, cur, "This run has ended.", func() {
 		bank(cur, a, id, 412)
 	})
-	uassert.True(t, strings.Contains(Render(strconv.FormatInt(id, 10)), "This run has ended."))
+	uassert.True(t, strings.Contains(Render(strconv.FormatInt(id, 10)), "[!CAUTION] This run has ended"))
 }
 
 func TestBank_checksTheExactFloorDeadline(cur realm, t *testing.T) {

@@ -65,7 +65,7 @@ func word(id int64, floor int) string {
 
 func TestRender_emptyHub(cur realm, t *testing.T) {
 	page := Render("")
-	uassert.True(t, strings.Contains(page, worldName+" Run"))
+	uassert.True(t, strings.Contains(page, worldName+" runs"))
 	uassert.True(t, strings.Contains(page, ":board/gentle"))
 	uassert.True(t, strings.Contains(Render("board/standard"), "No finishes yet."))
 	uassert.True(t, strings.Contains(Render("board/nope"), "Unknown tier."))
@@ -85,7 +85,7 @@ func TestProgress_walksABankAndAnOpen(cur realm, t *testing.T) {
 	uassert.True(t, strings.Contains(got, `"stage":"invitation"`))
 	uassert.True(t, strings.Contains(got, `"triesLeft":null`))
 	uassert.True(t, strings.Contains(got, `"guests":[`))
-	uassert.True(t, strings.Contains(Render(strconv.FormatInt(id, 10)), "Awaiting acceptance."))
+	uassert.True(t, strings.Contains(Render(strconv.FormatInt(id, 10)), "Awaiting acceptance"))
 
 	accept(cur, b, id, "", "", 11)
 	got = Progress(id)
@@ -195,7 +195,7 @@ func TestProgress_recordsAFailure(cur realm, t *testing.T) {
 	uassert.True(t, strings.Contains(got, `"stage":"ended"`))
 	uassert.True(t, strings.Contains(got, `"failed":"attempts"`))
 	uassert.True(t, strings.Contains(got, `"triesLeft":0`))
-	uassert.True(t, strings.Contains(Render(strconv.FormatInt(id, 10)), "This run has ended."))
+	uassert.True(t, strings.Contains(Render(strconv.FormatInt(id, 10)), "This run has ended on floor"))
 }
 
 func TestProgress_remainsIndependentOfGuests(cur realm, t *testing.T) {
@@ -211,8 +211,4 @@ func TestProgress_remainsIndependentOfGuests(cur realm, t *testing.T) {
 	got := Progress(id)
 	uassert.True(t, strings.Contains(got, `"guests":[]`))
 	uassert.False(t, strings.Contains(got, `"title":"Epilogue"`))
-}
-
-func recordPath() string {
-	return "gno.land/r/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/relay_worlds/lantern/record/v1"
 }
