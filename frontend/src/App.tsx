@@ -1,3 +1,4 @@
+import { PracticePage } from "./pages/PracticePage";
 import { useEffect, useMemo } from "react";
 import { readConfig } from "./config";
 import { canonicalRunId, canonicalWorldId } from "./gno";
@@ -9,6 +10,7 @@ import { MyRunsPage } from "./pages/MyRunsPage";
 import { ReplayPage } from "./pages/ReplayPage";
 import { RunPage } from "./pages/RunPage";
 import { WorldPage } from "./pages/WorldPage";
+import { NamesProvider } from "./ui/PlayerName";
 
 export function App() {
   const { config, missing } = useMemo(readConfig, []);
@@ -20,7 +22,7 @@ export function App() {
   }, []);
 
   if (!config || missing.length > 0) return <MisconfiguredPage missing={missing} />;
-  return <Routed config={config} path={path} />;
+  return <NamesProvider config={config}><Routed config={config} path={path} /></NamesProvider>;
 }
 
 function Routed({ config, path }: { config: NonNullable<ReturnType<typeof readConfig>["config"]>; path: string }) {
@@ -31,6 +33,8 @@ function Routed({ config, path }: { config: NonNullable<ReturnType<typeof readCo
   if (path === "/how-to-play") return <HowToPlayPage config={config} />;
   const worldOnly = /^\/w\/([a-z0-9-]+)$/.exec(path);
   if (worldOnly && canonicalWorldId(worldOnly[1]!)) return <WorldPage config={config} worldId={worldOnly[1]!} />;
+  const practice = /^\/w\/([a-z0-9-]+)\/practice$/.exec(path);
+  if (practice && canonicalWorldId(practice[1]!)) return <PracticePage config={config} worldId={practice[1]!} />;
   const floor = /^\/w\/([a-z0-9-]+)\/run\/([^/]+)\/floor\/([^/]+)$/.exec(path);
   if (floor && canonicalWorldId(floor[1]!)) {
     if (!canonicalRunId(floor[2]!) || !/^[1-9][0-9]{0,2}$/.test(floor[3]!)) return <NotFoundPage />;

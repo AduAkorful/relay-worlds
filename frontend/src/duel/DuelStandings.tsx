@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { readStandings, type StandingRow } from "../chain/board";
 import { readTiers, tierLabel, type TierRow } from "../chain/tiers";
 import type { AppConfig } from "../config";
-import { shortAddress } from "../ui/Chrome";
+import { PlayerName } from "../ui/PlayerName";
 
 const PAGE = 20;
 
@@ -67,7 +67,7 @@ export function DuelStandings({ config, lobby, record, you }: { config: AppConfi
               <span className="board-rank">{row.rank}</span>
               <span className="board-seat">
                 <b>{row.player === you ? "You" : "Player"}</b>
-                <abbr className="mono" title={row.player}>{shortAddress(row.player)}</abbr>
+                <PlayerName address={row.player} />
               </span>
               <span className="board-facts">
                 <span>{row.points} {row.points === 1 ? "point" : "points"}</span>

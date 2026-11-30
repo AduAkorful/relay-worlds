@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { readBoard, type BoardRow } from "../chain/board";
 import { isOpenTier, readTiers, tierName, type TierRow } from "../chain/tiers";
 import type { AppConfig } from "../config";
-import { shortAddress } from "./Chrome";
+import { PlayerName } from "./PlayerName";
 
 /** `harvest` is a world that scores by points, such as Orchard: the rows show the harvest, and its runs are always open. */
 export function Leaderboard({ config, worldId, lobby, record, harvest = false }: { config: AppConfig; worldId: string; lobby: string; record: string; harvest?: boolean }) {
@@ -78,11 +78,11 @@ export function Leaderboard({ config, worldId, lobby, record, harvest = false }:
               <span className="board-seats">
                 <span className="board-seat">
                   <b>Player A</b>
-                  <abbr className="mono" title={row.seats.a}>{shortAddress(row.seats.a)}</abbr>
+                  <PlayerName address={row.seats.a} />
                 </span>
                 <span className="board-seat">
                   <b>Player B</b>
-                  <abbr className="mono" title={row.seats.b}>{shortAddress(row.seats.b)}</abbr>
+                  <PlayerName address={row.seats.b} />
                 </span>
               </span>
               {harvest ? (

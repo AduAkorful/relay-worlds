@@ -1,4 +1,4 @@
-import { shortAddress } from "./Chrome";
+import { PlayerName } from "./PlayerName";
 import type { Seat } from "./Chrome";
 import { Baton, useWorld } from "../worlds/context";
 import type { BatonState, RoomType } from "../worlds/types";
@@ -40,7 +40,7 @@ export function Rail({ seat, current, holder, flame, inFlight = false, seed, log
       <div className="crew">
         <span className="eyebrow">Your crew</span>
         <SeatCard role="a" seat={seat} holder={holder} flame={flame} inFlight={inFlight} seed={seed} address={players.a} />
-        <SeatCard role="b" seat={seat} holder={holder} flame={flame} inFlight={inFlight} seed={seed} address={players.b} />
+        <SeatCard role="b" seat={seat} holder={holder} flame={flame} inFlight={inFlight} seed={seed} address={players.b} vacant={!players.b && !!players.a} />
         {note && <p className="rail-note">{note}</p>}
       </div>
       <div className="track-wrap">
@@ -70,7 +70,7 @@ export function Rail({ seat, current, holder, flame, inFlight = false, seed, log
   );
 }
 
-function SeatCard({ role, seat, holder, flame, inFlight, seed, address }: { role: "a" | "b"; seat: Seat; holder: Holder; flame?: BatonState; inFlight: boolean; seed: string; address: string }) {
+function SeatCard({ role, seat, holder, flame, inFlight, seed, address, vacant = false }: { role: "a" | "b"; seat: Seat; holder: Holder; flame?: BatonState; inFlight: boolean; seed: string; address: string; vacant?: boolean }) {
   const { batonNoun } = useWorld();
   const holds = !inFlight && (holder === role || holder === "both");
   const isYou = seat === role;
@@ -80,7 +80,7 @@ function SeatCard({ role, seat, holder, flame, inFlight, seed, address }: { role
       <span className="seat-avatar" aria-hidden="true">{role.toUpperCase()}</span>
       <span className="seat-text">
         <small>Player {role.toUpperCase()}{isYou ? " · you" : ""}</small>
-        <span className="mono" title={address || undefined}>{address ? shortAddress(address) : "…"}</span>
+        <span className="seat-name">{address ? <PlayerName address={address} /> : vacant ? "Open seat" : "…"}</span>
         {holds && <em>{isYou ? (holder === "both" ? "Can act" : "Your turn") : holder === "both" ? "Can act" : `Has the ${batonNoun}`}</em>}
       </span>
       <span className="seat-flame" data-anchor={`flame-${role}`}>{holds && <Baton seed={seed} size={18} state={flameState} />}</span>
