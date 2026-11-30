@@ -153,7 +153,7 @@ export function AcceptRun({ config, worldId, lobby, progress, address, nodeDown,
         ) : hillside && tier ? (
           <>
             <p>You share one hillside. Player A plants first in odd seasons and Player B in even seasons. Each of you plants one tree a season from your own pouch, and the season's weather strikes once you both have.</p>
-            <p>Everything is in plain sight: the hillside, both pouches and the whole almanac. The harvest after season {hillside.seasons} is your shared score{tier.budget ? ", and the block budget counts from acceptance" : ""}. Each planting is one approval in Adena.</p>
+            <p>Everything is in plain sight: the hillside, both pouches and the whole almanac. The harvest after season {hillside.seasons} is your shared score{tier.budget ? ", and the block budget counts from acceptance" : ""}. One session key approval lets you plant with no popups. Without it, each planting is one approval in Adena.</p>
           </>
         ) : (
           <>

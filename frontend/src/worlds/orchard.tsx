@@ -108,7 +108,8 @@ function OrchardTeach() {
         <div><dt>Drought</dt><dd>Its stretch of the stream dries for good. Those mounds are no longer by the stream.</dd></div>
         <div><dt>Fair</dt><dd>Nothing happens.</dd></div>
       </dl>
-      <p>Before you sign, the page shows what your tree would grow and what the season's weather would then do. The chain counts the harvest. Each planting is one approval in Adena.</p>
+      <p>Before you sign, the page shows what your tree would grow and what the season's weather would then do. The chain counts the harvest.</p>
+      <p><b>Ready the hillside.</b> Each player can approve one session key in Adena. It lets this page sign your plantings and the harvest book for six hours with no popup. It has a capped amount for fees and storage, and it cannot move your tokens or call anything else. Anyone who copies this browser's storage could plant on your turns until it expires. Without a key, each planting is one approval in Adena.</p>
     </div>
   );
 }
