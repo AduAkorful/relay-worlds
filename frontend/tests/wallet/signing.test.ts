@@ -23,6 +23,12 @@ describe("Adena responses", () => {
     expect(classify({ code: 0, status: "success", type: "TRANSACTION_BROADCAST_SUCCESS", data: { hash: "def" } })).toEqual({ kind: "sent", hash: "def" });
   });
 
+  // What Adena answers a DoContract that landed: the node's broadcast result, hash included.
+  it("reads Adena's own success answer as sent, not as a refusal", () => {
+    const response = { code: 0, status: "success", type: "TRANSACTION_SUCCESS", message: "Transaction has been successfully executed.", data: { hash: "ghi", height: "12" } };
+    expect(classify(response)).toEqual({ kind: "sent", hash: "ghi" });
+  });
+
   it("maps lock, rejection, and a missing account", () => {
     expect(classify({ code: 2000, status: "failure", type: "WALLET_LOCKED" }).kind).toBe("locked");
     expect(classify({ code: 4000, status: "failure", type: "TRANSACTION_REJECTED" }).kind).toBe("rejected");

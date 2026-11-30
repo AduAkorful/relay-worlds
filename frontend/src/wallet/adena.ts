@@ -72,7 +72,8 @@ export function callMessage(caller: string, pkg: string, func: string, args: str
 export function classify(response: AdenaResponse): WalletProblem | { kind: "ok" } | { kind: "sent"; hash: string } {
   const type = response.type ?? "";
   const failure = response.status === "failure" || (typeof response.code === "number" && response.code !== 0);
-  if (!failure && (type === "TRANSACTION_SENT" || type === "TRANSACTION_BROADCAST_SUCCESS")) {
+  // Adena 1.22.5 answers a DoContract that landed with TRANSACTION_SUCCESS. The other two are the documented names.
+  if (!failure && (type === "TRANSACTION_SUCCESS" || type === "TRANSACTION_SENT" || type === "TRANSACTION_BROADCAST_SUCCESS")) {
     const hash = isRecord(response.data) && typeof response.data.hash === "string" ? response.data.hash : "";
     if (!hash) return { kind: "failed", message: "The wallet did not return a transaction hash." };
     return { kind: "sent", hash };
