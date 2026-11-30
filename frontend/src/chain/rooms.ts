@@ -4,6 +4,8 @@ export type RoomPaths = { signal: string; switches: string; vault: string };
 
 export type DuelPaths = { hall: string; vault: string };
 
+export type OrchardPaths = { hillside: string; vault: string };
+
 function stemOf(lobby: string): string | null {
   return lobby.endsWith("/lobby/v1") ? lobby.slice(0, -"/lobby/v1".length) : null;
 }
@@ -27,6 +29,15 @@ export function duelPaths(lobby: string): DuelPaths | null {
   if (!stem) return null;
   const paths = { hall: `${stem}/hall/v1`, vault: `${stem}/vault/v1` };
   if (!isPackagePath(paths.hall) || !isPackagePath(paths.vault)) return null;
+  return paths;
+}
+
+/** An Orchard world's hillside and door sit beside its Lobby. */
+export function orchardPaths(lobby: string): OrchardPaths | null {
+  const stem = stemOf(lobby);
+  if (!stem) return null;
+  const paths = { hillside: `${stem}/hillside/v1`, vault: `${stem}/vault/v1` };
+  if (!isPackagePath(paths.hillside) || !isPackagePath(paths.vault)) return null;
   return paths;
 }
 

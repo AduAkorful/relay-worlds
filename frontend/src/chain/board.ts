@@ -12,6 +12,8 @@ export type BoardRow = {
   seats: { a: string; b: string };
   banked: number;
   score: number;
+  /** A world's own score, such as Orchard's harvest. 0 in a world without points. */
+  points: number;
   elapsed: number;
 };
 
@@ -43,6 +45,7 @@ export function parseBoard(json: string): BoardRow[] {
       seats: { a, b },
       banked: readCount(entry.banked, "banked count", "board"),
       score: readCount(entry.score, "score", "board"),
+      points: entry.points === undefined ? 0 : readCount(entry.points, "points", "board"),
       elapsed: readCount(entry.elapsed, "elapsed count", "board"),
     };
   });

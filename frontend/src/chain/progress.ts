@@ -99,6 +99,7 @@ export function runTab(progress: Progress, seat: "a" | "b" | "", counted = true)
   if (progress.stage === "complete" || progress.stage === "guest") return `Run ${label} complete · Relay Worlds`;
   if (progress.bank.seat && mine && progress.bank.seat !== seat) return `Bank? · Run ${label}`;
   if (progress.stage === "duel") return yourTurn ? `● Your move · Run ${label}` : "";
+  if (progress.stage === "orchard") return yourTurn ? `● Your turn to plant · Run ${label}` : "";
   const noun = "Floor";
   if (yourTurn && counted && progress.floor > 0) return `● Your turn · ${noun} ${progress.floor} · Run ${label}`;
   if (yourTurn) return `● Your turn · Run ${label}`;

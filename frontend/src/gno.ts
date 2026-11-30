@@ -128,6 +128,13 @@ export async function queryEval(config: AppConfig, expression: string, signal?: 
   return decoded.results;
 }
 
+/** One string among several results, such as the room name in `Stage(runID)`. */
+export async function queryStringAt(config: AppConfig, expression: string, index: number, signal?: AbortSignal): Promise<string> {
+  const results = await queryEval(config, expression, signal);
+  if (!Array.isArray(results) || results.length <= index) throw new Error("Gno returned an unexpected result.");
+  return decodeAminoString(results[index] as AminoValue);
+}
+
 /** A realm function that returns one string. */
 export async function queryString(config: AppConfig, expression: string, signal?: AbortSignal): Promise<string> {
   const results = await queryEval(config, expression, signal);
