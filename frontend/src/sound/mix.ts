@@ -8,38 +8,38 @@ export type StyleMix = Record<string, StateMix>;
 const OPEN = 20000;
 
 const lantern: StyleMix = {
-  waiting: { gains: { drone: 0.8, wind: 1, bell: 0.6 }, wall: 700 },
-  floor: { gains: { drone: 0.7, wind: 0.35, harp: 1, bell: 0.8 }, wall: 9000 },
-  deep: { gains: { drone: 0.7, wind: 0.3, harp: 1, bell: 0.8, counter: 0.75, drum: 0.45 }, wall: 12000 },
-  lastTry: { gains: { drone: 0.85, heart: 1, wind: 0.3 }, wall: 1800 },
-  bank: { gains: { drone: 0.7, harp: 0.5, bell: 1, wind: 0.3 }, wall: 5000 },
-  finale: { gains: { drone: 0.6, harp: 1, bell: 0.7, theme: 1, drum: 0.8, counter: 0.4 }, wall: OPEN },
+  waiting: { gains: { drone: 0.8, wind: 0.8, clock: 0.5, pulse: 0.35 }, wall: 1100 },
+  floor: { gains: { drone: 0.5, wind: 0.2, pulse: 1, steps: 0.9, clock: 0.8, bell: 0.8 }, wall: 12000 },
+  deep: { gains: { drone: 0.5, pulse: 1, steps: 1, clock: 0.8, toms: 1, theme: 0.75, bell: 0.6 }, wall: 14000 },
+  lastTry: { gains: { drone: 0.85, heart: 1, clock: 1, pulse: 0.6 }, wall: 2600 },
+  bank: { gains: { drone: 0.6, pulse: 0.5, clock: 0.5, bell: 1 }, wall: 6000 },
+  finale: { gains: { pulse: 1, steps: 1, toms: 1, theme: 1, horns: 1, bell: 0.7 }, wall: OPEN },
   ended: { gains: { drone: 0.5, wind: 0.7 }, wall: 400 },
 };
 
 const duelPlay = (lead: "dawn" | "dusk"): StateMix => ({
-  gains: { drone: 0.7, hall: 0.15, drum: 1, tabor: 0.6, harp: 0.8, dawn: lead === "dawn" ? 1 : 0.35, dusk: lead === "dusk" ? 1 : 0.35 },
-  wall: 12000,
+  gains: { drum: 0.85, march: 0.75, strings: 0.85, dawn: lead === "dawn" ? 1 : 0.3, dusk: lead === "dusk" ? 1 : 0.3 },
+  wall: 14000,
 });
 
 const duel: StyleMix = {
-  waiting: { gains: { hall: 1, drum: 0.5, drone: 0.4 }, wall: 600 },
+  waiting: { gains: { hall: 1, drum: 0.45, strings: 0.35 }, wall: 900 },
   dawn: duelPlay("dawn"),
   dusk: duelPlay("dusk"),
-  check: { gains: { drone: 0.4, tension: 1, drum: 1, harp: 0.5, dawn: 0.5, dusk: 0.5 }, wall: 14000 },
-  clock: { gains: { tension: 1, drum: 0.4, drone: 0.3 }, wall: 6000 },
-  end: { gains: { harp: 0.8, drone: 0.5, dawn: 0.6, dusk: 0.6, drum: 0.4 }, wall: OPEN },
+  check: { gains: { drum: 1, march: 1, strings: 1, brass: 1, tension: 0.8 }, wall: OPEN },
+  clock: { gains: { drum: 0.7, strings: 0.5, tension: 1 }, wall: 9000 },
+  end: { gains: { drum: 0.8, strings: 0.5, brass: 0.8, dawn: 0.7, dusk: 0.7 }, wall: OPEN },
 };
 
 const seasons: Record<string, Record<string, number>> = {
-  spring: { lute: 1, birds: 1, harp: 0.3 },
-  summer: { lute: 1, drum: 0.9, claps: 0.6, whistle: 0.9, birds: 0.35, harp: 0.4 },
-  autumn: { lute: 1, drum: 1, claps: 0.9, whistle: 1, harp: 1, birds: 0.15 },
+  spring: { lute: 1, birds: 0.8, fiddle: 0.8, drum: 0.5 },
+  summer: { lute: 1, birds: 0.3, fiddle: 1, drum: 0.9, claps: 0.7 },
+  autumn: { lute: 1, birds: 0.15, fiddle: 1, drum: 1, claps: 1, chorus: 0.8 },
 };
 
 const orchard: StyleMix = {
-  waiting: { gains: { lute: 0.6, birds: 0.7 }, wall: 900 },
-  harvest: { gains: { lute: 1, drum: 1, claps: 1, whistle: 1, harp: 1, birds: 0.3 }, wall: OPEN },
+  waiting: { gains: { lute: 0.8, birds: 0.7, drum: 0.3 }, wall: 1200 },
+  harvest: { gains: { lute: 1, drum: 1, claps: 1, fiddle: 1, chorus: 1, birds: 0.3 }, wall: OPEN },
   ended: { gains: { lute: 0.4, wind: 0.5 }, wall: 600 },
 };
 for (const [name, gains] of Object.entries(seasons)) {
@@ -49,7 +49,7 @@ for (const [name, gains] of Object.entries(seasons)) {
 }
 
 const hub: StyleMix = {
-  bed: { gains: { bed: 1, drone: 0.7 }, wall: OPEN },
+  bed: { gains: { bed: 1 }, wall: OPEN },
 };
 
 export const SCORE_MIX: Record<string, StyleMix> = { hub, lantern, duel, orchard };

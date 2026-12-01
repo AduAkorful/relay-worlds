@@ -223,6 +223,7 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
     const plan = prev && added ? planFor(prev, added.uci, flipped) : null;
     const n = next.count;
     let cancelled = false;
+    let skipped = false;
     void (async () => {
       if (plan && prev && added && boardEl.current) {
         // An earlier fight cut short may have left the board one position behind.
@@ -230,14 +231,15 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
         await new Promise((resolve) => setTimeout(resolve, 40));
         if (cancelled || !boardEl.current) return;
         settle(boardEl.current);
-        effect(plan.victim ? "steel" : "place");
+        if (!plan.victim) effect("place");
         if (added.uci.length === 5) cue("promote");
         const mover = sideSeat(prev.turn);
         const other = mover === "a" ? "b" : "a";
         if (plan.victim) speak(plan.victim.at, voice(plan.victim.kind, "cry"), other, `cry-${n}`);
         await Promise.race([
-          playMove(boardEl.current, plan, reduced),
-          new Promise<void>((resolve) => { skipFight.current = resolve; setTimeout(resolve, FIGHT_LIMIT_MS); }),
+          // A fight the player skips, or one a newer read replaces, goes quiet.
+          playMove(boardEl.current, plan, reduced, (name) => { if (!cancelled && !skipped) effect(name); }),
+          new Promise<void>((resolve) => { skipFight.current = () => { skipped = true; resolve(); }; setTimeout(resolve, FIGHT_LIMIT_MS); }),
         ]);
         skipFight.current = null;
         if (plan.victim) {

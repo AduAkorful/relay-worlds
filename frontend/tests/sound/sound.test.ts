@@ -95,7 +95,7 @@ describe("the score's files", () => {
       orchard: [...common, "plant-apple", "plant-cherry", "plant-pine", "plant-hive", "season", "frost", "harvest"],
     };
     for (const [style, names] of Object.entries(cued)) for (const name of names) expect(SCORE_STYLES[style]!.stingers, `${style}/${name}`).toContain(name);
-    for (const name of ["quill", "seal", "tile", "latch", "page", "lift", "place", "steel", "earth", "fair", "flood", "drought", "door"]) expect(SCORE_EFFECTS).toContain(name);
+    for (const name of ["quill", "seal", "tile", "latch", "page", "lift", "place", "earth", "fair", "flood", "drought", "door"]) expect(SCORE_EFFECTS).toContain(name);
   });
 
   it("writes every file in both formats", () => {

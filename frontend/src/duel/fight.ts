@@ -25,6 +25,18 @@ export type FightPlan = {
   rook?: { from: number; to: number };
 };
 
+/** The moments of a capture that make a sound. */
+export type Beat = "approach" | "strike" | "answer" | "upset" | "finish" | "fall";
+
+/** The effect a beat of this capture plays: each piece answers and finishes in its own way. */
+export function fightSound(beat: Beat, plan: FightPlan): string {
+  if (beat === "approach") return plan.attacker === "n" ? "fight-gallop" : "fight-charge";
+  // A blade rings on steel, and thuds against the tower.
+  if (beat === "strike") return plan.victim?.kind === "r" ? "fight-strike-stone" : "fight-strike";
+  if (beat === "answer" || beat === "finish") return `fight-${beat}-${plan.attacker}`;
+  return `fight-${beat}`;
+}
+
 const PARRIES: Partial<Record<PieceKind, true>> = { p: true, b: true, r: true, k: true };
 
 type El = HTMLElement;
@@ -76,8 +88,10 @@ export function settle(board: El) {
 /**
  * Plays one move. Resolves when the attacker stands on its new square, so the page can
  * draw the position the chain reported. With reduced motion it is a short fade.
+ * `sound` is told each effect of a capture as its beat starts, so the ear matches the eye.
  */
-export async function playMove(board: El, plan: FightPlan, reduced: boolean): Promise<void> {
+export async function playMove(board: El, plan: FightPlan, reduced: boolean, sound?: (name: string) => void): Promise<void> {
+  const beat = (name: Beat) => { if (plan.victim) sound?.(fightSound(name, plan)); };
   const a = slot(board, plan.from);
   if (!a) return;
   const [dx, dy] = offset(board, plan.from, plan.to);
@@ -86,6 +100,7 @@ export async function playMove(board: El, plan: FightPlan, reduced: boolean): Pr
     return `translate(${x}px, ${y}px)`;
   };
   if (reduced) {
+    beat("finish");
     const v = plan.victim ? slot(board, plan.victim.at) : null;
     await Promise.all([go(a, [{ opacity: 1 }, { opacity: 0.2, offset: 0.5, transform: "translate(0, 0)" }, { opacity: 1, transform: `translate(${dx}px, ${dy}px)` }], 240, "linear"), go(v, [{ opacity: 1 }, { opacity: 0 }], 240, "linear")]);
     return;
@@ -116,18 +131,21 @@ export async function playMove(board: El, plan: FightPlan, reduced: boolean): Pr
   const toward = Math.sign(dx) || faceA;
 
   // 1. Approach, to just short of the victim.
+  beat("approach");
   await Promise.all([
     go(a, [{ transform: "translate(0, 0)" }, { transform: at(0.68) }], 330, "cubic-bezier(.4,0,.2,1)"),
     plan.attacker === "n" ? go(stand(a), [{ transform: "translateY(0)" }, { transform: `translateY(${-cell(board) * 0.5}px)`, offset: 0.5 }, { transform: "translateY(0)" }], 330) : Promise.resolve(),
   ]);
 
   // 2. The defender sees it coming and strikes first.
+  beat("strike");
   await (wv
     ? go(wv, [{ transform: "rotate(0deg)" }, { transform: `rotate(-40deg)` }, { transform: `rotate(25deg)` }], 190)
     : go(stand(v), [{ transform: "rotate(0deg)" }, { transform: `rotate(${-12 * faceV}deg) translateX(${8 * -toward}px)` }], 190));
 
   // 3. The attacker answers in its own style.
   const [mx, my] = centre(board, plan.to);
+  beat("answer");
   if (plan.attacker === "n") await go(stand(a), [{ transform: "translateX(0)" }, { transform: `translate(${-12 * toward}px, -6px)` }, { transform: "translateX(0)" }], 180);
   else if (plan.attacker === "q") await go(stand(a), [{ transform: "rotateY(0deg)" }, { transform: "rotateY(360deg)" }], 200);
   else if (plan.attacker === "r") await go(stand(v), [{ transform: "translateX(0)" }, { transform: `translateX(${6 * toward}px)` }, { transform: "translateX(0)" }], 160);
@@ -136,10 +154,12 @@ export async function playMove(board: El, plan: FightPlan, reduced: boolean): Pr
 
   // 4. An upset: the smaller piece takes a hit and nearly falls first.
   if (underdog(plan.attacker, plan.victim.kind)) {
+    beat("upset");
     await go(stand(a), [{ transform: "rotate(0deg)" }, { transform: `rotate(${-16 * faceA}deg) translateX(${-10 * toward}px)` }, { transform: "rotate(0deg)" }], 260);
   }
 
   // 5. The finishing blow, each in its style; 6. the fall, overlapping the last of it.
+  beat("finish");
   const finish = (() => {
     switch (plan.attacker) {
       case "p": return go(a, [{ transform: at(0.68) }, { transform: at(0.86) }], 200);
@@ -151,6 +171,7 @@ export async function playMove(board: El, plan: FightPlan, reduced: boolean): Pr
     }
   })();
   await finish;
+  beat("fall");
   const thrown = plan.attacker === "r" ? 1.6 : 0.5;
   const fall = Promise.all([
     go(stand(v), [{ transform: "rotate(0deg)", opacity: 1 }, { transform: `translateX(${cell(board) * thrown * toward}px) rotate(${80 * toward}deg)`, opacity: 0 }], 320, "cubic-bezier(.5,0,.9,.6)"),
