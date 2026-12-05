@@ -142,7 +142,7 @@ function LanternHero() {
 export const lantern: World = {
   id: "lantern",
   name: "The Lantern Relay",
-  tagline: "Decode a lantern's signal, align four switches, open the vault.",
+  tagline: "One of you sees the lamps, the other holds the keeper's ledger. Work out the signal, then the levers.",
   premise: "One light. Two hands.",
   batonNoun: "light",
   Baton: FlameBaton,

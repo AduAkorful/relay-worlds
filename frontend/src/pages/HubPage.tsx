@@ -63,10 +63,10 @@ export function HubPage({ config }: { config: AppConfig }) {
           <p className="title-kicker">A two-player adventure · kept on Gno.land</p>
           <h1 className="title-name" id="title-name"><span className="title-sc">Relay</span> <em>Worlds</em></h1>
           <p className="title-rule" aria-hidden="true"><span>❦</span></p>
-          <p className="title-blurb">In which two friends pass one light between them, each sees only half the clue, and every handoff is written down for good.</p>
+          <p className="title-blurb">In which two friends share one game, each with a part the other cannot play, and every move they make is written down for good.</p>
           <div className="title-actions">
             <a className="flame-button" href="#worlds">Choose your world →</a>
-            <a className="quiet-button" href="/how-to-play#sample">Try a floor, no wallet</a>
+            <a className="quiet-button" href="#worlds">Practise first, no wallet</a>
           </div>
           <details className="title-return">
             <summary>Returning to a run? <span>Paste its link or number</span></summary>
@@ -193,7 +193,10 @@ function WorldEnter({ entry, world, chapter }: { entry: DirectoryWorld; world: W
       <h2><world.Mark size={20} /> {world.name}</h2>
       <p>{world.tagline}</p>
       <ol className="world-rooms">{world.rooms.map((room) => <li key={room.key}>{room.title}</li>)}</ol>
-      <a className="flame-button" href={`/w/${world.id}`}><span>Enter {name}</span></a>
+      <div className="world-card-actions">
+        <a className="flame-button" href={`/w/${world.id}`}><span>Enter {name}</span></a>
+        <a className="quiet-button" href={`/w/${world.id}/practice`}>Practise, no wallet</a>
+      </div>
     </WorldScope>
   );
 }
