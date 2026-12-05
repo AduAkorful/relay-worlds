@@ -260,9 +260,10 @@ export function charge(len = 0.32, vel = 1) {
 }
 
 /** A horse at the gallop. */
-export function gallop(vel = 1) {
+export function gallop(vel = 1, pace = 1) {
   const o = buf(0.6);
-  for (const [at, f, g] of [[0, 900, 0.75], [0.075, 760, 0.85], [0.15, 640, 1], [0.27, 880, 0.9], [0.34, 700, 1]]) {
+  for (const [beat, f, g] of [[0, 900, 0.75], [0.075, 760, 0.85], [0.15, 640, 1], [0.27, 880, 0.9], [0.34, 700, 1]]) {
+    const at = beat * pace;
     const hoof = buf(0.12);
     for (let i = 0; i < hoof.length; i++) { const t = i / SR; hoof[i] = (Math.sin(TAU * f * t) * 0.5 + Math.sin(TAU * 130 * t)) * Math.exp(-t / 0.022); }
     add(hoof, shape(filter(noiseBuf(0.04), "lp", 2200), (t) => Math.exp(-t / 0.007)), 0, 0.8);
@@ -293,47 +294,149 @@ export function roar(len = 2.4, vel = 1) {
   return shape(normal(o), () => vel * 0.7);
 }
 
+
+/** The weight under a heavy blow: a punch that falls in pitch, driven hard so its harmonics carry on a phone speaker. */
+export function impact(vel = 1, f = 70) {
+  const o = buf(0.45);
+  let ph = 0;
+  for (let i = 0; i < o.length; i++) {
+    const t = i / SR;
+    ph += (TAU * (f + f * 2.4 * Math.exp(-t / 0.03))) / SR;
+    o[i] = Math.sin(ph) * Math.exp(-t / 0.12);
+  }
+  add(o, shape(filter(noiseBuf(0.08), "lp", 900), (t) => Math.exp(-t / 0.012)), 0, 0.8);
+  return shape(drive(normal(o), 3.5), () => vel);
+}
+
+/** Blade grinding along blade after a parry: friction that keeps the edge ringing, then lets it go. */
+export function scrape(len = 0.26, vel = 1) {
+  const total = len + 0.3;
+  const ring = metal(total, { lo: 1900, hi: 9000, count: 18, ring: 2 });
+  const rub = noiseBuf(total);
+  filter(rub, "bp", (t) => 2400 + 5200 * Math.min(1, t / len), 1.8);
+  const o = buf(total);
+  let held = 0;
+  for (let i = 0; i < o.length; i++) {
+    const t = i / SR;
+    const push = t < len ? Math.sin((Math.PI * t) / len) ** 0.6 * (0.65 + 0.35 * Math.sin(TAU * 41 * t)) : 0;
+    // The edge rings while it is rubbed and dies away after.
+    held = push > held ? push : held * Math.exp(-1 / (0.11 * SR));
+    o[i] = rub[i] * push * 0.7 + ring[i] * held * 0.6;
+  }
+  return shape(normal(o), () => vel * 0.8);
+}
+
+/** A short woody knock, the voice of one small piece of a chess piece. */
+function knock(f, decay) {
+  const o = buf(0.06);
+  for (let i = 0; i < o.length; i++) {
+    const t = i / SR;
+    o[i] = (Math.sin(TAU * f * t) + 0.5 * Math.sin(TAU * f * 2.31 * t)) * Math.exp(-t / decay) + noise() * 0.4 * Math.exp(-t / 0.0015);
+  }
+  return o;
+}
+
+/** A piece splitting in two: splinters giving way around a hard woody crack. */
+export function crack(vel = 1) {
+  const o = buf(0.35);
+  for (let k = 0; k < 8; k++) {
+    const g = noiseBuf(0.03);
+    filter(g, "bp", 1800 + rand() * 4200, 1.3);
+    shape(g, (t) => Math.exp(-t / 0.0028));
+    add(o, g, k * 0.0055 + rand() * 0.004, 1.2 * (1 - k / 10));
+  }
+  for (let i = 0; i < o.length; i++) {
+    const t = i / SR;
+    o[i] += 0.7 * (Math.sin(TAU * 300 * t) * Math.exp(-t / 0.05) + 0.7 * Math.sin(TAU * 710 * t) * Math.exp(-t / 0.03) + 0.45 * Math.sin(TAU * 1290 * t) * Math.exp(-t / 0.018));
+  }
+  return shape(drive(normal(o), 2.6), () => vel);
+}
+
+/** Fragments bouncing and scattering across the board, each a little smaller and quicker than the last. */
+export function debris(vel = 1, count = 16) {
+  const o = buf(0.9);
+  for (let k = 0; k < count; k++) {
+    let at = 0.01 + rand() ** 1.6 * 0.22;
+    let gap = 0.055 + rand() * 0.06;
+    let g = (0.5 + 0.5 * rand()) * (1 - k / (count * 1.4));
+    const f = 950 + rand() * 2600;
+    for (let hop = 0; hop < 3 && at < 0.82; hop++) {
+      add(o, knock(f, 0.011), at, g);
+      at += gap; gap *= 0.55; g *= 0.48;
+    }
+  }
+  return shape(normal(o), () => vel * 0.7);
+}
+
+// ---------- The board ----------
+
+/** A weighted wooden piece set down on a wooden board: the felt-damped knock, and the board answering under it. */
+export function woodKnock(vel = 1, { bright = 1, low = 1 } = {}) {
+  const o = buf(0.24);
+  for (let i = 0; i < o.length; i++) {
+    const t = i / SR;
+    o[i] = (Math.sin(TAU * 210 * low * t) + 0.45 * bright * Math.sin(TAU * 540 * low * t) + 0.25 * bright * Math.sin(TAU * 1180 * low * t)) * Math.exp(-t / 0.028)
+      + 0.5 * Math.sin(TAU * 118 * t) * Math.exp(-t / 0.05);
+  }
+  add(o, shape(filter(noiseBuf(0.02), "bp", 2600 * bright, 0.9), (t) => Math.exp(-t / 0.0025)), 0, 0.9 * bright);
+  return shape(drive(normal(o), 1.6), () => vel);
+}
+
+/** A piece slid across the board on its felt. */
+export function feltSlide(len = 0.13, vel = 1) {
+  const o = noiseBuf(len);
+  filter(o, "bp", 1100, 0.8);
+  filter(o, "lp", 2400);
+  shape(o, (t) => Math.sin(Math.PI * Math.min(1, t / len)) ** 1.5);
+  return shape(normal(o), () => vel * 0.25);
+}
+
 // ---------- A capture, beat by beat ----------
 
 /**
  * The sounds of one capture, keyed to the beats of the hall's choreography (src/duel/fight.ts).
- * Each beat is a list of [seconds into the beat, sound, gain].
+ * Each beat is a list of [seconds into the beat, sound, gain, pan]. A beat's file starts when its motion does,
+ * so every hit is placed on the frame where the picture shows it: a slash or spark lands at 0,
+ * a lunge lands when it reaches the victim, and the fall cracks as the halves fly.
+ * Negative pan is the taker's side of the stereo picture, positive the defender's.
  */
 export function captureBeats(attacker, victim, upset = false) {
+  const tick = () => clash(0.35, { ring: 0.1, pitch: 1.45 });
+  // The answers that end in a parry spark, as fight.ts draws them.
+  const parry = { p: 0.17, b: 0.17, r: 0.15, k: 0.17 }[attacker];
   const beats = {
-    approach: attacker === "n" ? [[0, gallop(), 0.9]] : [[0, charge(), 0.9]],
-    // The defender strikes first: the weapon winds up, then meets the attacker's guard.
-    strike: [[0, swish(0.17), 0.8], [0.12, victim === "r" ? shieldHit() : clash(0.85, { ring: 0.2, pitch: 1.15 }), 0.85]],
-    answer: {
-      p: [[0.04, shieldHit(0.7), 0.7], [0.07, clash(0.6, { ring: 0.12, pitch: 0.8 }), 0.6]],
-      n: [[0, swish(0.14, 0.8, { lo: 300, hi: 1800 }), 0.8]],
-      b: [[0.05, clash(1, { ring: 0.3, pitch: 1.3 }), 0.9]],
-      r: [[0.02, shieldHit(), 0.9], [0.05, clash(0.5, { ring: 0.1, pitch: 0.7 }), 0.6]],
-      q: [[0, swish(0.2, 1, { lo: 900, hi: 5500 }), 0.9]],
-      k: [[0.05, clash(1, { ring: 0.25, pitch: 0.65 }), 0.95]],
-    }[attacker],
-    upset: upset ? [[0.02, smash(0.7), 0.8], [0.1, clash(0.5, { ring: 0.15 }), 0.5]] : [],
+    // The taker closes in (240 ms), and the defender winds up to meet it.
+    approach: [
+      ...(attacker === "n" ? [[0, gallop(1, 0.68), 0.9, -0.2]] : [[0, charge(0.22), 0.9, -0.2]]),
+      [0.13, swish(0.12, 0.6, { lo: 400, hi: 2600 }), 0.55, 0.25],
+    ],
+    // The defender strikes first: its slash and spark land as the beat starts.
+    strike: victim === "r"
+      ? [[0, shieldHit(), 0.85, 0.2], [0, impact(0.5, 60), 0.5, 0], [0.01, stone(0.5), 0.35, 0.25]]
+      : [[0, clash(0.9, { ring: 0.22, pitch: 1.15 }), 0.85, 0.2], [0, impact(0.4, 80), 0.45, 0], [0.03, scrape(0.12, 0.6), 0.3, 0.1]],
+    answer: [
+      ...{
+        p: [[0.07, shieldHit(0.7), 0.7, -0.1], [0.075, clash(0.6, { ring: 0.12, pitch: 0.8 }), 0.6, -0.1]],
+        n: [[0, swish(0.16, 0.8, { lo: 280, hi: 1700 }), 0.7, -0.15], [0.09, gallop(0.7, 0.4), 0.5, -0.2]],
+        b: [[0, clash(1, { ring: 0.3, pitch: 1.3 }), 0.9, -0.1], [0.03, scrape(0.14, 0.8), 0.45, 0]],
+        r: [[0.06, shieldHit(), 0.9, 0.1], [0.06, impact(0.6, 65), 0.55, 0]],
+        q: [[0, swish(0.2, 1, { lo: 900, hi: 5500 }), 0.85, -0.2], [0.17, clash(0.55, { ring: 0.15, pitch: 1.4 }), 0.45, 0.1]],
+        k: [[0.07, clash(1, { ring: 0.25, pitch: 0.65 }), 0.9, -0.1], [0.07, impact(0.5, 70), 0.45, 0]],
+      }[attacker],
+      ...(parry ? [[parry, tick(), 0.4, 0]] : []),
+    ],
+    // The smaller piece takes a hit and is thrown back before it wins.
+    upset: upset ? [[0, smash(0.8), 0.8, -0.15], [0.01, clash(0.5, { ring: 0.15 }), 0.5, 0], [0.06, scrape(0.16, 0.7), 0.35, -0.1]] : [],
     finish: {
-      p: [[0.08, pierce(), 1]],
-      n: [[0, swish(0.18, 0.8, { lo: 250, hi: 1500 }), 0.8], [0.19, smash(), 1.05]],
-      b: [[0.02, swish(0.14, 1, { lo: 1200, hi: 6500 }), 1], [0.13, clash(1, { ring: 0.45, pitch: 1.1 }), 1]],
-      r: [[0.12, stone(), 1.15]],
-      q: [[0.02, swish(0.22, 1, { lo: 800, hi: 6000 }), 1], [0.1, clash(0.75, { ring: 0.2, pitch: 1.35 }), 0.8], [0.22, clash(1, { ring: 0.5, pitch: 1 }), 1]],
-      k: [[0, swish(0.22, 1, { lo: 200, hi: 1600 }), 1], [0.22, smash(), 1.15], [0.23, clash(0.8, { ring: 0.35, pitch: 0.55 }), 0.7]],
+      p: [[0, swish(0.14, 0.9, { lo: 900, hi: 6000 }), 0.7, -0.1], [0.095, pierce(), 1, 0.05], [0.16, impact(0.7, 75), 0.6, 0]],
+      n: [[0, swish(0.2, 0.8, { lo: 250, hi: 1500 }), 0.8, -0.1], [0.23, smash(), 1, 0], [0.23, impact(1, 55), 0.8, 0], [0.24, debris(0.5, 8), 0.35, 0.2]],
+      b: [[0, clash(1, { ring: 0.4, pitch: 1.1 }), 1, -0.15], [0.09, clash(1, { ring: 0.45, pitch: 1.25 }), 1, 0.15], [0.11, scrape(0.16, 0.8), 0.4, 0]],
+      r: [[0, swish(0.14, 0.7, { lo: 200, hi: 1100 }), 0.6, -0.1], [0.15, stone(), 1.1, 0], [0.15, impact(1.2, 50), 0.9, 0]],
+      q: [[0, swish(0.26, 1, { lo: 800, hi: 6000 }), 0.9, -0.2], [0.07, clash(0.7, { ring: 0.2, pitch: 1.35 }), 0.7, 0.25], [0.17, clash(0.75, { ring: 0.2, pitch: 1.2 }), 0.7, -0.25], [0.26, clash(1, { ring: 0.5, pitch: 1 }), 1, 0], [0.26, impact(0.8, 70), 0.6, 0]],
+      k: [[0, swish(0.22, 1, { lo: 200, hi: 1600 }), 0.9, -0.1], [0.24, smash(), 1.1, 0], [0.24, impact(1.2, 48), 0.9, 0], [0.245, clash(0.8, { ring: 0.35, pitch: 0.55 }), 0.7, 0]],
     }[attacker],
-    fall: [[0.2, bodyFall(), 0.9], [0.24, dropped(), 0.7]],
+    // The taken piece cracks in two and its halves fly; fragments scatter; the taker lands on the square.
+    fall: [[0, crack(), 1, 0.1], [0.03, debris(0.8), 0.6, 0.25], [0.17, woodKnock(0.9, { bright: 0.8 }), 0.55, -0.1], [0.28, woodKnock(0.6, { bright: 0.5, low: 0.8 }), 0.35, 0.3], [0.33, woodKnock(0.5, { bright: 0.5, low: 0.9 }), 0.3, 0.15], [0.2, dropped(0.6), 0.3, 0.3]],
   };
   return beats;
-}
-
-/** How long each beat of the choreography lasts, in seconds, as src/duel/fight.ts times it. */
-export function beatLengths(attacker, upset = false) {
-  return {
-    approach: 0.33,
-    strike: 0.19,
-    answer: { n: 0.18, q: 0.2, r: 0.16 }[attacker] ?? 0.16,
-    upset: upset ? 0.26 : 0,
-    finish: { p: 0.2, n: 0.24, b: 0.2, r: 0.17, q: 0.26, k: 0.26 }[attacker],
-    fall: 0.32,
-  };
 }

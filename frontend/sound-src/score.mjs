@@ -465,7 +465,7 @@ function hub() {
 function fights() {
   const kinds = ["p", "n", "b", "r", "q", "k"];
   const quiet = { wet: 0.1, room: 0.6 };
-  const one = (peak, parts) => ({ len: 1.8, peak, room: quiet, play: (b) => { for (const [t, sound, g] of parts()) b.put(sound, 0.005 + t, { g, loose: false, rev: 0.12 }); } });
+  const one = (peak, parts) => ({ len: 1.8, peak, room: quiet, play: (b) => { for (const [t, sound, g, pan = 0] of parts()) b.put(sound, 0.005 + t, { g, pan, loose: false, rev: 0.12 }); } });
   const beat = (attacker, victim, name) => () => B.captureBeats(attacker, victim, true)[name];
   const out = {
     "fight-charge": one(0.4, beat("p", "p", "approach")),
@@ -480,6 +480,30 @@ function fights() {
     out[`fight-finish-${a}`] = one(0.92, beat(a, "p", "finish"));
   }
   return out;
+}
+
+/** Quick moves, with battle animations off: a piece slides on its felt and knocks down as it lands (fight.ts slides in 170 ms). */
+function board() {
+  const dry = { wet: 0.06, room: 0.5 };
+  return {
+    "chess-move": { len: 0.6, peak: 0.5, room: dry, play: (b) => {
+      b.put(B.feltSlide(0.12), 0.005, { g: 0.6, loose: false, rev: 0.05 });
+      b.put(B.woodKnock(1), 0.115, { g: 1, loose: false, rev: 0.08 });
+    } },
+    // The taken piece is knocked aside as the taker lands: two pieces clack, and the loser skids off.
+    "chess-capture": { len: 0.7, peak: 0.6, room: dry, play: (b) => {
+      b.put(B.feltSlide(0.1), 0.005, { g: 0.6, loose: false, rev: 0.05 });
+      b.put(B.woodKnock(1, { bright: 1.5 }), 0.1, { g: 1, loose: false, rev: 0.08 });
+      b.put(B.woodKnock(0.8, { bright: 1.8, low: 1.35 }), 0.106, { g: 0.7, pan: 0.2, loose: false, rev: 0.08 });
+      b.put(B.feltSlide(0.09, 0.8), 0.13, { g: 0.5, pan: 0.3, loose: false, rev: 0.05 });
+    } },
+    // The king and the rook land a moment apart.
+    "chess-castle": { len: 0.7, peak: 0.55, room: dry, play: (b) => {
+      b.put(B.feltSlide(0.14), 0.005, { g: 0.6, loose: false, rev: 0.05 });
+      b.put(B.woodKnock(1), 0.115, { g: 1, pan: -0.15, loose: false, rev: 0.08 });
+      b.put(B.woodKnock(0.9, { bright: 0.8, low: 0.9 }), 0.175, { g: 0.85, pan: 0.15, loose: false, rev: 0.08 });
+    } },
+  };
 }
 
 // ---------- Shared sound effects ----------
@@ -512,6 +536,7 @@ function effects() {
       b.put(F.frame(true, 0.8), 1.05, { g: 0.8 });
     } },
     ...fights(),
+    ...board(),
   };
   return renderStingers("fx", fx, { peak: 0.6, room: { wet: 0.18, room: 0.6 } });
 }
