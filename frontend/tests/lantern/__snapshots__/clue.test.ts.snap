@@ -1,0 +1,58 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the lamps room > pins one floor, so a change to the generator is seen 1`] = `
+{
+  "lamps": [
+    "rose",
+    "teal",
+    "gold",
+    "sage",
+  ],
+  "notes": [
+    "Teal comes before rose in the alphabet.",
+    "Sage is between A and M.",
+    "Sage comes after teal in the alphabet.",
+  ],
+  "signals": [
+    "GEAR",
+    "RAIN",
+    "BEAM",
+    "DIAL",
+    "LEAF",
+    "LEAD",
+  ],
+}
+`;
+
+exports[`the levers room > pins one floor, so a change to the generator is seen 1`] = `
+{
+  "instructions": [
+    "Throw the rightmost lever right after the teal lever.",
+    "Throw the coral lever right after the star lever.",
+    "Throw the leftmost lever before the indigo lever.",
+    "Throw the indigo lever before the rightmost lever.",
+  ],
+  "levers": [
+    {
+      "colour": "coral",
+      "etch": null,
+    },
+    {
+      "colour": "teal",
+      "etch": null,
+    },
+    {
+      "colour": "rose",
+      "etch": "star",
+    },
+    {
+      "colour": "indigo",
+      "etch": null,
+    },
+    {
+      "colour": "violet",
+      "etch": "moth",
+    },
+  ],
+}
+`;
