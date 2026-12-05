@@ -2,7 +2,7 @@
 
 Relay Worlds is a set of two-player games built from independently deployed Gno.land realms. Each world plays differently, and the chain is the only game state:
 
-- **Lantern:** a descent of floors. One seat holds the coloured code, the other the switches, and the seats swap each floor. The pair can bank the floors they have cleared.
+- **Lantern:** a descent of floors. In each room one seat sees the lamps or the levers and describes them, while the other holds the keeper's ledger and works out the one signal or order that fits. The seats swap each floor, and the pair can bank the floors they have cleared.
 - **Orchard:** a shared hillside planted over eight seasons, with the weather visible in advance. The harvest is the score.
 - **The Duel:** a game of chess between the two seats, with a move clock.
 
