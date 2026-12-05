@@ -144,43 +144,67 @@ export function RunMotion({ progress, world, shellRef }: { progress: Progress; w
   return null;
 }
 
+/** What the run's sounds compare between two chain reads. */
+export type RunHeard = { stage: string; floor: number; misses: number; slips: number; banked: number; actor: string; bank: string };
+
+export function runHeard(progress: Progress): RunHeard {
+  const lanternTurn = progress.stage === "code" || progress.stage === "sequence";
+  return {
+    stage: progress.stage,
+    floor: progress.floor,
+    misses: progress.floors.reduce((sum, floor) => sum + floor.missCode + floor.missSequence, 0),
+    slips: progress.floors.reduce((sum, floor) => sum + floor.missSequence, 0),
+    banked: progress.banked,
+    actor: lanternTurn ? actingSeat(Math.max(progress.floor, 1), progress.stage as "code" | "sequence") : "",
+    bank: progress.bank.seat,
+  };
+}
+
+/**
+ * The sounds one chain read gives, in order: stingers in the world's key ("cue") and the shared effects ("effect").
+ * "turn" comes last, and only when nothing else played or the tab is hidden, so the bell is not lost in a stinger.
+ */
+export function runSounds(prev: RunHeard, now: RunHeard, style: ScoreStyle, seat: "a" | "b" | "", hidden: boolean): ["cue" | "effect", string][] {
+  const out: ["cue" | "effect", string][] = [];
+  const play = (name: string) => out.push(["cue", name]);
+  const fx = (name: string) => out.push(["effect", name]);
+  if (prev.stage === "invitation" && now.stage !== "invitation" && now.stage !== "ended") play("accepted");
+  if (now.stage === "ended" && prev.stage !== "ended") play("fail");
+  else if (now.misses > prev.misses) {
+    play(style === "lantern" ? "miss" : "refuse");
+    // The room's own sound as the tries' flame gutters, and the levers slip back on a wrong order.
+    if (style === "lantern") { if (now.slips > prev.slips) fx("slip"); fx("gutter"); }
+  }
+  if (style === "lantern") {
+    // The floor's door opens as its switches hold, into the next floor or the vault (the run page's FloorDoor).
+    if (prev.stage === "sequence" && (now.floor > prev.floor || now.stage === "finale")) fx("floor-door");
+    if (now.banked > prev.banked) play("bank");
+    else if (now.stage === "finale" && prev.stage !== "finale") play("win");
+    else if (now.floor > prev.floor && now.actor !== "") play("handoff");
+    else if (now.floor === prev.floor && prev.stage === "code" && now.stage === "sequence") { play("lit"); fx("kindle"); }
+  }
+  if ((now.stage === "guest" || now.stage === "complete") && prev.stage === "finale") fx("door");
+  // The bell: it has become this seat's move, or the partner proposed to bank.
+  const myTurn = seat !== "" && now.actor !== "" && now.actor === seat && (prev.actor !== seat || prev.stage !== now.stage || prev.floor !== now.floor);
+  const askedToBank = seat !== "" && now.bank !== "" && now.bank !== seat && prev.bank === "";
+  if ((myTurn || askedToBank) && (!out.some(([kind]) => kind === "cue") || hidden)) play("turn");
+  return out;
+}
+
 /**
  * The run's verdict sounds, played when a chain read shows the change: an accepted invitation, a miss, a code solved,
- * a floor handed over, a bank, the door, a failure, and the bell when it becomes this seat's turn. The Duel and
- * Orchard screens add their own moves' sounds.
+ * a floor's door opening, a floor handed over, a bank, the vault door, a failure, and the bell when it becomes this
+ * seat's turn. The Duel and Orchard screens add their own moves' sounds.
  */
 export function RunSound({ progress, style, seat }: { progress: Progress; style: ScoreStyle; seat: "a" | "b" | "" }) {
-  const seen = useRef<{ stage: string; floor: number; misses: number; banked: number; actor: string; bank: string } | null>(null);
+  const seen = useRef<RunHeard | null>(null);
   useEffect(() => {
-    const misses = progress.floors.reduce((sum, floor) => sum + floor.missCode + floor.missSequence, 0);
-    const lanternTurn = progress.stage === "code" || progress.stage === "sequence";
-    const now = {
-      stage: progress.stage,
-      floor: progress.floor,
-      misses,
-      banked: progress.banked,
-      actor: lanternTurn ? actingSeat(Math.max(progress.floor, 1), progress.stage as "code" | "sequence") : "",
-      bank: progress.bank.seat,
-    };
+    const now = runHeard(progress);
     const prev = seen.current;
     seen.current = now;
     if (!prev) return;
-    let fired = false;
-    const play = (name: string) => { cue(name); fired = true; };
-    if (prev.stage === "invitation" && now.stage !== "invitation" && now.stage !== "ended") play("accepted");
-    if (now.stage === "ended" && prev.stage !== "ended") play("fail");
-    else if (misses > prev.misses) play(style === "lantern" ? "miss" : "refuse");
-    if (style === "lantern") {
-      if (now.banked > prev.banked) play("bank");
-      else if (now.stage === "finale" && prev.stage !== "finale") play("win");
-      else if (now.floor > prev.floor && lanternTurn) play("handoff");
-      else if (now.floor === prev.floor && prev.stage === "code" && now.stage === "sequence") play("lit");
-    }
-    if ((now.stage === "guest" || now.stage === "complete") && prev.stage === "finale") effect("door");
-    // The bell: it has become this seat's move, or the partner proposed to bank. In a hidden tab only the bell plays.
-    const myTurn = seat !== "" && lanternTurn && now.actor === seat && (prev.actor !== seat || prev.stage !== now.stage || prev.floor !== now.floor);
-    const askedToBank = seat !== "" && now.bank !== "" && now.bank !== seat && prev.bank === "";
-    if ((myTurn || askedToBank) && (!fired || document.hidden)) cue("turn");
+    // In a hidden tab only the bell plays: cue() and effect() keep everything else quiet there.
+    for (const [kind, name] of runSounds(prev, now, style, seat, document.hidden)) (kind === "cue" ? cue : effect)(name);
   }, [progress, style, seat]);
   return null;
 }
