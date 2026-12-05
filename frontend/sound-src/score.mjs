@@ -13,6 +13,7 @@ import { SR, hz, rand, reseed, filter, reverb, heartbeat, clap, hat, writeWav } 
 import * as F from "./folk.mjs";
 import * as B from "./battle.mjs";
 import { BAR, LOOP_BARS, themeIntro, themeLoop } from "./theme.mjs";
+import { lanternFx } from "./lantern-fx.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const PUBLIC = join(ROOT, "public/audio/score");
@@ -41,13 +42,6 @@ function softClip(side) {
 }
 
 const rmsOf = (...bs) => Math.sqrt(bs.reduce((s, b) => s + b.reduce((q, v) => q + v * v, 0), 0) / bs.reduce((n, b) => n + b.length, 0)) || 1e-9;
-
-// ---------- Music theory ----------
-
-const MODES = { dorian: [0, 2, 3, 5, 7, 9, 10], aeolian: [0, 2, 3, 5, 7, 8, 10], mixolydian: [0, 2, 4, 5, 7, 9, 10] };
-const degree = (tonic, mode, d) => tonic + 12 * Math.floor(d / 7) + MODES[mode][((d % 7) + 7) % 7];
-// The storyteller's motif, shared by every world: degrees 1, 5, 4, 3 of the world's own mode.
-const MOTIF = [0, 4, 3, 2];
 
 // ---------- Buses ----------
 
@@ -259,12 +253,15 @@ function lantern() {
   });
   const stingers = renderStingers("lantern", {
     refuse: refused,
-    miss: { len: 2, play: (b) => { b.put(F.gutter(hz(74)), 0.02, { g: 0.8 }); b.put(B.warDrum(1, 48), 0.1, { g: 0.7, rev: 0.35 }); } },
-    lit: { len: 3.6, play: (b) => {
-      b.put(F.match(), 0.02, { g: 0.8 });
-      strikes(b, [0.4]);
-      MOTIF.forEach((d, k) => b.put(F.bell(hz(degree(86, "dorian", d)), { glass: true }), 0.42 + k * 0.14, { g: 0.45, pan: -0.2 + k * 0.13, rev: 0.5 }));
-      b.put(B.brass([50, 57, 62, 66], 1.2, { vel: 0.9, attack: 0.15 }), 0.42, { g: 0.45, rev: 0.4 });
+    // The room's own gutter or slip (fx) carries the flame; this is the music's answer to a miss.
+    miss: { len: 2, play: (b) => {
+      b.put(B.warDrum(1, 48), 0.02, { g: 0.8, rev: 0.35 });
+      b.put(B.brass([50, 53], 0.5, { vel: 0.7, open: 1400 }), 0.05, { g: 0.45, rev: 0.35 });
+    } },
+    // The flint, the flame and the glass are the room's own sound (fx "kindle"); this is the music's answer.
+    lit: { len: 3, play: (b) => {
+      strikes(b, [0.02]);
+      b.put(B.brass([50, 57, 62, 66], 1.2, { vel: 0.9, attack: 0.15 }), 0.04, { g: 0.45, rev: 0.4 });
     } },
     handoff: { len: 3, play: (b) => {
       [62, 65, 69, 71, 74, 77, 81].forEach((n, k) => b.put(B.fiddle(hz(n), 0.07), 0.02 + k * 0.075, { g: 0.5, pan: -0.4 + k * 0.13 }));
@@ -537,6 +534,7 @@ function effects() {
     } },
     ...fights(),
     ...board(),
+    ...lanternFx(),
   };
   return renderStingers("fx", fx, { peak: 0.6, room: { wet: 0.18, room: 0.6 } });
 }
