@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { parseHillside, type Hillside } from "../../src/chain/orchard";
 import type { Progress } from "../../src/chain/progress";
-import { budgetLeft, previewLines } from "../../src/orchard/OrchardHillside";
+import { budgetLeft } from "../../src/orchard/OrchardHillside";
+import { previewLines, TREE_RULE } from "../../src/orchard/explain";
 import { layoutHillside, riverPoly } from "../../src/orchard/layout";
 import { preview } from "../../src/orchard/rules";
 import { moundLabel, sceneMarkup } from "../../src/orchard/scene";
@@ -117,11 +118,40 @@ describe("the hillside scene", () => {
 describe("the planting panel", () => {
   it("puts the preview in sentences, with the weather when the planting ends the season", () => {
     const one = withTrees(1, { 1: ["cherry", 0] });
-    const lines = previewLines(one, "apple", preview(one, "apple", 2));
-    expect(lines[0]).toBe("Apple here grows 3 apples.");
-    expect(lines).toContain("The cherry next to it gains 1.");
+    const lines = previewLines(one, "apple", 2, preview(one, "apple", 2));
+    expect(lines[0]).toBe("An apple here grows 3 apples: it's by the stream.");
+    expect(lines).toContain("The cherry next to it grows from 0 to 1 cherry: one more planted neighbour.");
     expect(lines).toContain("Harvest 0 → 4.");
     expect(lines[lines.length - 1]).toBe("Then this season's weather: Fair weather. The hillside rested. Harvest 4.");
+  });
+
+  it("says why a tree grows what it grows", () => {
+    expect(previewLines(h, "apple", 0, preview(h, "apple", 0))[0]).toBe("An apple here grows 1 apple: it's away from the stream (3 by the stream).");
+    expect(previewLines(h, "cherry", 0, preview(h, "cherry", 0))[0]).toBe("A cherry here grows nothing yet: 1 for each planted neighbour, and none is planted.");
+    expect(previewLines(h, "pine", 0, preview(h, "pine", 0))[0]).toBe("A pine here grows 4 cones: nothing is planted beside it.");
+    expect(previewLines(h, "hive", 0, preview(h, "hive", 0))[0]).toBe("A hive grows nothing itself, and no apple or cherry is beside it yet.");
+  });
+
+  it("names the knock-on changes and why", () => {
+    const fair = ["Fair weather. The hillside rested."];
+    const pine = withTrees(2, { 0: ["pine", 4] }, fair);
+    expect(previewLines(pine, "cherry", 1, preview(pine, "cherry", 1))).toEqual([
+      "A cherry here grows 1 cherry: 1 for each planted neighbour, and it has 1.",
+      "The pine next to it drops from 4 to 1 cone: it's no longer alone.",
+      "Harvest 4 → 2.",
+    ]);
+    const hive = withTrees(2, { 1: ["apple", 3], 3: ["cherry", 0] }, fair);
+    const lines = previewLines(hive, "hive", 2, preview(hive, "hive", 2));
+    expect(lines[0]).toBe("A hive grows nothing itself. It doubles the 2 trees beside it that bear fruit.");
+    expect(lines).toContain("The apple next to it grows from 3 to 6 apples: the hive doubles it.");
+    expect(lines).toContain("The cherry next to it grows from 0 to 2 cherries: one more planted neighbour, and the hive doubles it.");
+    const pines = withTrees(2, { 1: ["pine", 4], 3: ["pine", 4] }, fair);
+    expect(previewLines(pines, "apple", 2, preview(pines, "apple", 2))).toContain("2 pines next to it each drop from 4 to 1 cone: they're no longer alone.");
+  });
+
+  it("gives every seed packet its rule", () => {
+    expect(TREE_RULE.pine).toBe("4 alone, 1 with anything planted beside it.");
+    expect(Object.keys(TREE_RULE).sort()).toEqual(["apple", "cherry", "hive", "pine"]);
   });
 
   it("counts the budget's blocks from the run's start and the newest block", () => {

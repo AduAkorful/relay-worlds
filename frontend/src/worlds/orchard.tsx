@@ -1,4 +1,5 @@
 import { TreeFigure, TreeShape, LEAF } from "../orchard/trees";
+import { TREE_RULE } from "../orchard/explain";
 import type { BatonProps, World } from "./types";
 import "./orchard.css";
 
@@ -97,10 +98,10 @@ function OrchardTeach() {
         <li>The harvest after the eighth season is your score, shared by both of you. A run ends early only if the tier's block budget runs out.</li>
       </ul>
       <dl className="orchard-teach-rules">
-        <div><dt><TreeFigure kind="apple" size={34} grown={3} /> Apple</dt><dd>3 by the stream, 1 elsewhere.</dd></div>
-        <div><dt><TreeFigure kind="cherry" size={34} grown={2} /> Cherry</dt><dd>1 for each planted neighbour.</dd></div>
-        <div><dt><TreeFigure kind="pine" size={34} grown={4} /> Pine</dt><dd>4 with no planted neighbour, otherwise 1.</dd></div>
-        <div><dt><TreeFigure kind="hive" size={34} /> Hive</dt><dd>Grows nothing. Apples and cherries next to a hive grow double.</dd></div>
+        <div><dt><TreeFigure kind="apple" size={34} grown={3} /> Apple</dt><dd>{TREE_RULE.apple}</dd></div>
+        <div><dt><TreeFigure kind="cherry" size={34} grown={2} /> Cherry</dt><dd>{TREE_RULE.cherry}</dd></div>
+        <div><dt><TreeFigure kind="pine" size={34} grown={4} /> Pine</dt><dd>{TREE_RULE.pine}</dd></div>
+        <div><dt><TreeFigure kind="hive" size={34} /> Hive</dt><dd>{TREE_RULE.hive}</dd></div>
       </dl>
       <dl className="orchard-teach-rules is-weather">
         <div><dt>Frost</dt><dd>Every cherry in its patch loses half its cherries for good, unless a pine stands next to it.</dd></div>
