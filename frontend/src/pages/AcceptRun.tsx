@@ -173,7 +173,7 @@ export function AcceptRun({ config, worldId, lobby, progress, address, nodeDown,
             <>
               <p>{openSeat
                 ? seat?.coded ? "Send this link to the friend you want to play with. The first wallet to accept from it takes seat B." : "Anyone can take seat B from this world's page. You can also send the link."
-                : "Send the invitation to Player B."}</p>
+                : <>Send this link to <PlayerName address={progress.seats.b} />. The invitation also shows up for that wallet as soon as it connects to Relay Worlds, on any page.</>}</p>
               {missingCode ? (
                 <p>This browser does not hold the link for this seat. Withdraw it and post a new one to get a link.</p>
               ) : (
@@ -206,9 +206,12 @@ export function AcceptRun({ config, worldId, lobby, progress, address, nodeDown,
               <button className="quiet-button" type="button" disabled={nodeDown} onClick={() => { void prepare("dismiss"); }}>Dismiss invite</button>
             </>
           ) : !address ? (
-            <button className="flame-button" onClick={onConnect}>Connect the invited wallet</button>
+            <>
+              <p>Connect your wallet. If you wrote this invitation, you get its link to share. If you are <PlayerName address={progress.seats.b} />, you can accept it.</p>
+              <button className="flame-button" onClick={onConnect}>Connect wallet</button>
+            </>
           ) : (
-            <p>Player B accepts from the invited wallet.</p>
+            <p>This invitation is for <PlayerName address={progress.seats.b} />. Switch Adena to that wallet to accept it.</p>
           )}
         </div>
       </div>

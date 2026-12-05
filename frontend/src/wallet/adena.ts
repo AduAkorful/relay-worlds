@@ -49,7 +49,20 @@ type Injected = {
   GetAccount?: () => Promise<AdenaResponse>;
   SwitchNetwork?: (chainId: string) => Promise<AdenaResponse>;
   DoContract?: (message: unknown) => Promise<AdenaResponse>;
+  On?: (event: string, callback: (value: unknown) => void) => void;
 };
+
+/** Calls back when Adena reports another active account or network. A wallet without events does nothing. */
+export function onAdenaChange(callback: () => void): void {
+  const adena = (globalThis as { adena?: Injected }).adena;
+  if (typeof adena?.On !== "function") return;
+  try {
+    adena.On("changedAccount", () => callback());
+    adena.On("changedNetwork", () => callback());
+  } catch {
+    // Older Adena builds have no events; the page still asks again when it regains focus.
+  }
+}
 
 export function browserAdena(): AdenaClient | null {
   const adena = (globalThis as { adena?: Injected }).adena;

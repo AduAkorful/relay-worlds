@@ -81,7 +81,9 @@ export function RunPage({ config, worldId, runId }: { config: AppConfig; worldId
     ? "Your wallet isn't in this run. You're watching."
     : member
       ? ""
-      : "You're watching this run.";
+      : progress?.stage === "invitation" && account.wallet.kind !== "connected"
+        ? "Connect your wallet to play."
+        : "You're watching this run.";
 
   return (
     <RunLayout
