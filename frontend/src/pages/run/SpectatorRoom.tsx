@@ -73,19 +73,21 @@ export function SpectatorRoom({ config, world, worldId, runId, hub, lobby, recor
   // A world with its own game screen (the Duel's hall, Orchard's hillside) draws its own room.
   const isGame = !!world.kind;
   const playing = !isGame && seat !== "" && (progress.stage === "code" || progress.stage === "sequence" || progress.stage === "finale" || finished || needsResult);
+  // A member at a Lantern floor sees the descent, tries and hints in the table's side panel.
+  const atTable = playing && (progress.stage === "code" || progress.stage === "sequence");
 
   return (
     <section className="room" aria-labelledby="room-title">
       <div className="room-header">
-        {!isGame && progress.floors.length > 0 && <FloorLadder worldId={worldId} runId={runId} progress={progress} />}
+        {!isGame && !atTable && progress.floors.length > 0 && <FloorLadder worldId={worldId} runId={runId} progress={progress} />}
         {room && <p className="room-kicker">Room {roomNumeral(roomIndex)} · {room.place}</p>}
         <h1 id="room-title" className="room-title">{title}</h1>
         <Epigraph className="epigraph--room" line={progress.stage === "ended" ? world.finale.endedEpigraph : finished ? world.finale.wonEpigraph : room?.epigraph} />
         <div className="room-meta">
           {(progress.stage === "code" || progress.stage === "sequence") && (
             <>
-              {progress.triesLeft !== null && <p className="tries-count">{progress.triesLeft} tries left</p>}
-              {progress.hintLevel > 0 && <p className="hint-text">Hint level {progress.hintLevel}</p>}
+              {!atTable && progress.triesLeft !== null && <p className="tries-count">{progress.triesLeft} tries left</p>}
+              {!atTable && progress.hintLevel > 0 && <p className="hint-text">Hint level {progress.hintLevel}</p>}
               {budget && <p className="budget-line">{budget}</p>}
             </>
           )}
@@ -141,7 +143,7 @@ export function SpectatorRoom({ config, world, worldId, runId, hub, lobby, recor
         )}
         {playing && seat && (
           <PlayFloor
-            key={`${lobby}/${runId}/${progress.floor}/${progress.stage}/${seat}`}
+            key={`${lobby}/${runId}/${seat}`}
             guests={approved}
             needsResult={needsResult}
             config={config}

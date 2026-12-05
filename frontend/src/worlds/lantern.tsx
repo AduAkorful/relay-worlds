@@ -1,4 +1,6 @@
+import { useId } from "react";
 import { RunFlame } from "../flame/RunFlame";
+import "./lantern.css";
 import { PALETTE } from "../lantern/generate";
 import type { BatonProps, World } from "./types";
 
@@ -18,26 +20,74 @@ function LanternMark({ size = 26 }: { size?: number }) {
   );
 }
 
-export function Lantern({ lit, colors = [] }: { lit?: number; colors?: string[] }) {
+/**
+ * The lantern: glass panes in a black-iron frame under a pierced roof, hung from a bail.
+ * Each pane glows with one colour of the clue, in order, with its colour named under it.
+ */
+export function Lantern({ lit, colors = [], flare = false }: { lit?: number; colors?: string[]; flare?: boolean }) {
+  const uid = useId().replace(/:/g, "");
   const glow = lit ?? colors.length;
+  const n = Math.max(colors.length, 1);
+  const PANE = 56, POST = 8, M = 18;
+  const inner = n * PANE + (n + 1) * POST;
+  const W = inner + M * 2;
+  const cx = W / 2;
+  const left = M, right = M + inner;
+  const glassTop = 74, glassBottom = 168;
+  const labelled = colors.length > 0;
+  const H = labelled ? 222 : 204;
   return (
-    <div className="lantern" style={{ ["--panes" as string]: colors.length }} aria-label={colors.length ? `The lantern shows ${colors.join(", ")}` : "The lantern"} role="img">
-      <div className="lantern-ring" aria-hidden="true" />
-      <div className="lantern-cap" aria-hidden="true" />
-      <div className="lantern-body">
-        {colors.map((color, index) => (
-          <div key={`${color}-${index}`} className={`pane ${index < glow ? "is-lit" : ""}`} style={{ ["--glass" as string]: swatch(color) }}>
-            <span className="pane-index">{index + 1}</span>
-            <span className="pane-color">{color}</span>
-          </div>
+    <div className={`lantern${flare ? " is-flare" : ""}`} style={{ ["--panes" as string]: colors.length }} aria-label={colors.length ? `The lantern shows ${colors.join(", ")}` : "The lantern"} role="img">
+      <svg className="lantern-svg" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+        <defs>
+          <linearGradient id={`${uid}-iron`} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0" stopColor="var(--lantern-iron-hi)" />
+            <stop offset="1" stopColor="var(--lantern-iron)" />
+          </linearGradient>
+          {colors.map((color, index) => (
+            <radialGradient key={index} id={`${uid}-g${index}`} cx="50%" cy="58%" r="70%">
+              <stop offset="0" stopColor={index < glow ? "#fff6dc" : swatch(color)} stopOpacity={index < glow ? 0.7 : 0.25} />
+              <stop offset="0.22" stopColor={swatch(color)} stopOpacity={index < glow ? 1 : 0.35} />
+              <stop offset="1" stopColor={swatch(color)} stopOpacity={index < glow ? 0.78 : 0.12} />
+            </radialGradient>
+          ))}
+        </defs>
+        <ellipse className="lantern-halo" cx={cx} cy={(glassTop + glassBottom) / 2} rx={inner * 0.62} ry={70} />
+        {/* The bail and the ring it hangs from. */}
+        <path d={`M${cx - inner * 0.22} 46 C ${cx - inner * 0.22} 14, ${cx + inner * 0.22} 14, ${cx + inner * 0.22} 46`} fill="none" stroke={`url(#${uid}-iron)`} strokeWidth="4" strokeLinecap="round" />
+        <circle cx={cx} cy={13} r={8} fill="none" stroke={`url(#${uid}-iron)`} strokeWidth="3.5" />
+        {/* The roof, pierced with vents, and its finial. */}
+        <rect x={cx - 9} y={28} width={18} height={14} rx={3} fill={`url(#${uid}-iron)`} />
+        <path d={`M${cx - inner * 0.3} 40 H ${cx + inner * 0.3} L ${right + 12} 66 H ${left - 12} Z`} fill={`url(#${uid}-iron)`} />
+        {Array.from({ length: Math.max(3, n + 1) }, (_, index) => {
+          const vents = Math.max(3, n + 1);
+          const x = cx - inner * 0.24 + (index * inner * 0.48) / (vents - 1);
+          return <circle key={index} className="lantern-vent" cx={x} cy={55} r={2.4} />;
+        })}
+        <rect x={left - 6} y={64} width={inner + 12} height={10} rx={2} fill={`url(#${uid}-iron)`} />
+        {/* The glass. */}
+        {colors.map((color, index) => {
+          const x = left + POST + index * (PANE + POST);
+          const arch = `M${x} ${glassBottom} V ${glassTop + 22} A ${PANE / 2} 22 0 0 1 ${x + PANE} ${glassTop + 22} V ${glassBottom} Z`;
+          return (
+            <g key={`${color}-${index}`} className={`lantern-pane${index < glow ? " is-lit" : ""}`} style={{ ["--i" as string]: index }}>
+              <path d={arch} className="lantern-glass" fill={`url(#${uid}-g${index})`} />
+              <path d={`M${x + 9} ${glassBottom - 10} V ${glassTop + 26}`} className="lantern-sheen" />
+              <text x={x + PANE / 2} y={glassTop + 20} className="lantern-index" textAnchor="middle">{index + 1}</text>
+            </g>
+          );
+        })}
+        {Array.from({ length: n + 1 }, (_, index) => (
+          <rect key={index} x={left + index * (PANE + POST)} y={glassTop - 2} width={POST} height={glassBottom - glassTop + 4} fill={`url(#${uid}-iron)`} />
         ))}
-      </div>
-      <div className="lantern-base" aria-hidden="true" />
-      <div className="cast-light" aria-hidden="true">
-        {colors.map((color, index) => (
-          <i key={`${color}-${index}`} style={{ ["--glass" as string]: index < glow ? swatch(color) : "transparent" }} />
+        {colors.length === 0 && <rect x={left + POST} y={glassTop} width={inner - POST * 2} height={glassBottom - glassTop} className="lantern-glass is-empty" />}
+        {/* The foot. */}
+        <rect x={left - 6} y={glassBottom} width={inner + 12} height={10} rx={2} fill={`url(#${uid}-iron)`} />
+        <path d={`M${left + 4} ${glassBottom + 10} H ${right - 4} L ${right + 10} ${glassBottom + 26} H ${left - 10} Z`} fill={`url(#${uid}-iron)`} />
+        {labelled && colors.map((color, index) => (
+          <text key={index} x={left + POST + index * (PANE + POST) + PANE / 2} y={H - 8} className="lantern-label" textAnchor="middle">{color}</text>
         ))}
-      </div>
+      </svg>
     </div>
   );
 }

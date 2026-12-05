@@ -1,0 +1,141 @@
+/* ---------- The Lantern Relay's floor (plan 34) ----------
+   The lantern, the ledger and the levers are objects, so they keep their colours by day and by
+   night, like the Duel's board. */
+:root { --lantern-iron: #221c17; --lantern-iron-hi: #5b4a38; --brass: #b8914f; --brass-hi: #ecd29a; --brass-lo: #6f5226; --paper: #efe3c6; --paper-ink: #2a2016; --paper-rule: rgb(70 90 120 / .22); --paper-margin: rgb(178 54 40 / .55); --amber: #ff9f43; --amber-hot: #ffd08a; --amber-glow: rgb(255 159 67 / .45); }
+
+/* The stage: the room's objects, the entry and the main button. */
+.lantern-stage { position: relative; display: grid; gap: 18px; padding: 22px 20px 20px; border-radius: 14px; border: 1px solid var(--line);
+  background: radial-gradient(520px 300px at 50% 18%, color-mix(in srgb, var(--turn) 9%, transparent), transparent 70%), linear-gradient(180deg, color-mix(in srgb, var(--surface) 80%, var(--room)), var(--surface));
+  box-shadow: inset 0 0 0 5px color-mix(in srgb, var(--room) 55%, transparent), inset 0 0 80px var(--vignette); min-height: 360px; align-content: start; }
+.lantern-stage { overflow: hidden; }
+.lantern-stage.is-entering > * { animation: lantern-enter 520ms cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes lantern-enter { from { opacity: 0; transform: translateX(28px); } }
+.lantern-room { display: grid; gap: 16px; justify-items: stretch; }
+.lantern-room > .half-note { margin: 0; }
+.lantern-stage-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; }
+.lantern-table .game-main { width: min(calc(100cqi - 322px), 660px); }
+@container game (max-width: 820px) { .lantern-table .game-main { width: min(100%, 660px); } }
+.lantern-stage .reject-note { margin: 0; }
+
+/* The lantern. */
+.lantern { position: relative; display: grid; justify-items: center; width: 100%; max-width: min(100%, calc(78px * var(--panes, 4) + 46px)); justify-self: center; }
+.lantern-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.lantern-halo { fill: color-mix(in srgb, var(--turn) 30%, transparent); filter: blur(26px); opacity: .45; transition: opacity .4s; }
+.lantern-vent { fill: #0a0806; }
+.lantern-glass { stroke: rgb(0 0 0 / .45); stroke-width: 1; }
+.lantern-glass.is-empty { fill: rgb(0 0 0 / .35); }
+.lantern-pane.is-lit .lantern-glass { filter: drop-shadow(0 0 7px rgb(255 220 150 / .35)); }
+.lantern-sheen { stroke: rgb(255 255 255 / .28); stroke-width: 3; stroke-linecap: round; }
+.lantern-index { font: 600 10px/1 var(--font-mono); fill: rgb(0 0 0 / .45); }
+.lantern-label { font: 500 11px/1 var(--font-mono); letter-spacing: .02em; fill: var(--smoke); }
+.lantern.is-flare .lantern-halo { animation: lantern-halo 900ms ease-out both; }
+.lantern.is-flare .lantern-pane .lantern-glass { animation: lantern-flare 900ms ease-out both; animation-delay: calc(var(--i) * 45ms); }
+@keyframes lantern-halo { 0% { opacity: .45; } 30% { opacity: 1; transform: scale(1.25); } 100% { opacity: .7; } }
+@keyframes lantern-flare { 0% { filter: none; } 30% { filter: brightness(1.9) drop-shadow(0 0 18px rgb(255 230 170 / .9)); } 100% { filter: brightness(1.15) drop-shadow(0 0 9px rgb(255 220 150 / .5)); } }
+.lantern-stage .lantern { max-width: min(100%, calc(84px * var(--panes, 4) + 50px), 520px); }
+
+/* The code entry: the letters lock in gold when the code is right. */
+.lantern-stage .word-entry { margin-top: 0; justify-items: center; }
+.lantern-stage .word-entry small { justify-self: center; }
+.lantern-stage .slots { justify-content: center; justify-self: stretch; flex-wrap: nowrap; }
+.word-entry.is-locked { cursor: default; }
+.word-entry.is-locked .slot { border-color: #d9b45a; color: #3a2606; background: linear-gradient(180deg, #ffe7a6, #e2b552); box-shadow: 0 0 18px rgb(255 205 100 / .45), inset 0 -3px 0 rgb(120 80 10 / .35); animation: slot-lock 420ms cubic-bezier(.3, 1.4, .5, 1) both; animation-delay: calc(var(--i) * 60ms); }
+@keyframes slot-lock { 0% { transform: scale(1); } 45% { transform: scale(1.12) translateY(-3px); } 100% { transform: none; } }
+
+/* Player B's ledger: a ruled page, each colour beside its letter. */
+.ledger { position: relative; display: grid; gap: 10px; padding: 16px 20px 16px 38px; border-radius: 6px 10px 10px 6px; color: var(--paper-ink);
+  background: linear-gradient(90deg, transparent 26px, var(--paper-margin) 26px 27.5px, transparent 27.5px), linear-gradient(180deg, #f4ead1, var(--paper));
+  box-shadow: 0 1px 0 rgb(255 255 255 / .4) inset, 0 16px 34px -18px rgb(0 0 0 / .7), 0 0 0 1px rgb(80 60 30 / .35); max-width: 460px; width: 100%; justify-self: center; }
+.ledger-head { font: 400 italic 20px/1.2 var(--font-display); color: #5a3d16; }
+.ledger-rows { margin: 0; padding: 0; list-style: none; display: grid; gap: 0 26px; }
+.ledger-rows.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ledger-rows li { display: grid; grid-template-columns: 18px auto minmax(12px, 1fr) auto; gap: 10px; align-items: center; height: 36px; border-bottom: 1px solid var(--paper-rule); }
+.ledger-rows i { width: 16px; height: 16px; border-radius: 50%; background: var(--glass); box-shadow: 0 0 0 1.5px rgb(40 28 14 / .7), 0 0 8px color-mix(in srgb, var(--glass) 60%, transparent); }
+.ledger-colour { font: 500 14px/1 var(--font-ui); color: #4a3a28; }
+.ledger-dots { align-self: end; margin-bottom: 11px; border-bottom: 2px dotted rgb(60 45 25 / .4); }
+.ledger-rows b { font: 400 28px/1 var(--font-display); color: var(--paper-ink); min-width: 1ch; text-align: center; }
+
+/* The order: numbered lamps that light one after another. */
+.order-lamps { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 12px; }
+.order-lamp { display: grid; justify-items: center; gap: 4px; }
+.order-lamp i { position: relative; width: 50px; height: 50px; border-radius: 50%; background: radial-gradient(circle at 42% 36%, #3b2d1d, #120d08); box-shadow: 0 0 0 3px #3b2e1f, 0 0 0 4px #6f5226; animation: lamp-light 360ms ease-out both; animation-delay: calc(240ms + var(--i) * 260ms); }
+.order-lamp b { position: absolute; margin-top: 12px; font: 600 24px/1 var(--font-ui); font-variant-numeric: lining-nums; color: #2b1702; }
+.order-lamp { position: relative; }
+.order-lamp small { font: 500 10px/1 var(--font-mono); letter-spacing: .08em; color: var(--smoke); }
+@keyframes lamp-light { to { background: radial-gradient(circle at 42% 36%, #fff6d6, var(--amber-hot) 38%, var(--amber) 75%); box-shadow: 0 0 0 3px #3b2e1f, 0 0 0 4px #b8914f, 0 0 22px var(--amber-glow); } }
+
+/* The levers: a brass plate, a slot, an arm that throws with a small overshoot, and a lamp. */
+.lever-bank { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 92px); justify-content: center; gap: 14px; padding: 18px 16px 14px; border-radius: 14px;
+  background: linear-gradient(180deg, #3a2c1e, #241a11); border: 1px solid #5b4630; box-shadow: inset 0 2px 0 rgb(255 255 255 / .06), inset 0 -10px 24px rgb(0 0 0 / .35), 0 20px 50px -30px black; }
+.lever { display: grid; justify-items: center; gap: 6px; padding: 0; border: 0; background: none; cursor: pointer; color: #f3e6c8; -webkit-tap-highlight-color: transparent; }
+.lever:disabled { cursor: default; }
+.lever:focus-visible { outline: none; }
+.lever:focus-visible .lever-plate { outline: 3px solid var(--amber-hot); outline-offset: 3px; }
+.lever-plate { position: relative; width: 58px; height: 108px; border-radius: 10px; background: linear-gradient(135deg, var(--brass-hi), var(--brass) 45%, var(--brass-lo)); box-shadow: inset 0 0 0 1px rgb(255 240 200 / .35), inset 0 -3px 6px rgb(0 0 0 / .3), 0 4px 8px rgb(0 0 0 / .45); }
+.lever-plate::before, .lever-plate::after { content: ""; position: absolute; width: 6px; height: 6px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff2cc, #6f5226); }
+.lever-plate::before { top: 7px; right: 7px; }
+.lever-plate::after { bottom: 7px; left: 7px; }
+.lever-lamp { position: absolute; top: 7px; left: 7px; width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #5a4630, #1d150d); box-shadow: 0 0 0 1.5px #3a2a18; transition: background var(--t-tick, .15s), box-shadow var(--t-tick, .15s); }
+.lever-slot { position: absolute; left: 50%; top: 20px; bottom: 20px; width: 8px; margin-left: -4px; border-radius: 4px; background: #120d08; box-shadow: inset 0 2px 3px rgb(0 0 0 / .8); }
+.lever-pivot { position: absolute; left: 50%; top: 56px; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #e6e1d8, #5d5850); box-shadow: 0 1px 2px rgb(0 0 0 / .6); z-index: 2; }
+.lever-arm { position: absolute; left: 50%; top: 56px; width: 6px; height: 38px; margin-left: -3px; transform-origin: 50% 0; border-radius: 3px; background: linear-gradient(90deg, #8c877e, #e4e0d8 45%, #77726a); box-shadow: 0 2px 3px rgb(0 0 0 / .5); transform: rotate(192deg); transition: transform 280ms cubic-bezier(.34, 1.56, .64, 1); z-index: 1; }
+.lever-knob { position: absolute; left: 50%; bottom: -10px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #c45a3d, #5e1d10 70%); box-shadow: 0 2px 4px rgb(0 0 0 / .55); }
+.lever.is-on .lever-arm { transform: rotate(348deg); }
+.lever.is-on .lever-lamp { background: radial-gradient(circle at 40% 35%, #fff4d0, var(--amber-hot) 45%, var(--amber)); box-shadow: 0 0 0 1.5px #3a2a18, 0 0 12px var(--amber); }
+.lever:hover:not(:disabled) .lever-plate { filter: brightness(1.06); }
+.lever:active:not(:disabled) .lever-plate { transform: translateY(1px); }
+.lever-number { font: 600 22px/1 var(--font-ui); font-variant-numeric: lining-nums; }
+.lever-order { min-height: 14px; font: 600 10px/1.4 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--amber-hot); }
+.lever-bank.is-missed .lever.is-on .lever-lamp { animation: bulb-blink .9s ease-in-out 1; }
+.lever-bank.is-missed .lever.is-on .lever-arm { animation: lever-slip .5s ease-in-out 1; }
+@keyframes lever-slip { 40% { transform: rotate(300deg); } }
+.lever-bank.is-locked .lever.is-on .lever-lamp { background: radial-gradient(circle at 40% 35%, #f3fff8, var(--sealed)); box-shadow: 0 0 0 1.5px #3a2a18, 0 0 14px var(--sealed); }
+
+/* The panel: the descent, tries as flames, hints. */
+.lantern-descent { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.lantern-descent li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: center; font-size: 14px; color: var(--smoke); }
+.lantern-descent .ladder-pip { width: 26px; height: 26px; }
+.lantern-descent li.is-current { color: var(--ink); font-weight: 600; }
+.lantern-tries { display: flex; align-items: flex-end; gap: 4px; min-height: 26px; }
+.lantern-try { width: 16px; height: 24px; }
+.lantern-try path { fill: var(--turn); filter: drop-shadow(0 0 4px var(--turn-glow)); transition: fill .4s, opacity .4s; }
+.lantern-try.is-out path { fill: var(--smoke); opacity: .3; filter: none; }
+.lantern-try.is-going path { animation: try-gutter 900ms ease-in both; }
+@keyframes try-gutter { 30% { transform: scaleY(.6) skewX(8deg); } 60% { opacity: 1; fill: var(--turn); } 100% { opacity: .3; fill: var(--smoke); } }
+.lantern-try path { transform-origin: 50% 100%; }
+.lantern-fact { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; color: var(--smoke); }
+.lantern-fact b { color: var(--ink); font-weight: 600; }
+.lantern-hints { display: flex; gap: 5px; }
+.lantern-hints i { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--frame-dim); }
+.lantern-hints i.is-used { background: var(--frame); border-color: var(--frame); }
+.lantern-seat { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; font: 600 15px/1 var(--font-display); color: var(--frame); box-shadow: inset 0 0 0 1.5px var(--frame-dim); }
+.game-bar.is-turn .lantern-seat { color: var(--on-turn); background: var(--turn); box-shadow: 0 0 12px var(--turn-glow); }
+.lantern-held { padding: 4px 8px; border-radius: 999px; font: 500 11px/1 var(--font-mono); letter-spacing: .06em; color: var(--frame); box-shadow: inset 0 0 0 1px var(--frame-dim); white-space: nowrap; }
+
+/* A cleared floor: the floor's door swings open before the next floor. */
+.floor-door { display: grid; justify-items: center; align-content: center; gap: 14px; min-height: 320px; text-align: center; }
+.floor-door b { font: 400 30px/1.15 var(--font-display); }
+.floor-door small { color: var(--smoke); }
+.floor-door-frame { position: relative; width: 120px; height: 170px; border-radius: 60px 60px 6px 6px; background: radial-gradient(circle at 50% 70%, #fff3cf, var(--turn-hot) 30%, var(--turn) 60%, #3b1d04); box-shadow: 0 0 0 8px #2b2018, 0 0 0 10px #6f5226, 0 0 60px var(--turn-glow); perspective: 400px; overflow: hidden; }
+.floor-door-leaf { position: absolute; inset: 0; border-radius: inherit; transform-origin: 0 50%; background: repeating-linear-gradient(90deg, #4a3220 0 18px, #3b2717 18px 20px); box-shadow: inset 0 0 0 3px #22160c; animation: door-swing 1100ms cubic-bezier(.5, 0, .2, 1) 180ms both; }
+.floor-door-leaf::after { content: ""; position: absolute; right: 16px; top: 52%; width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff2cc, #8c6a30); }
+@keyframes door-swing { to { transform: rotateY(-104deg); } }
+
+@container shell (max-width: 560px) {
+  .lantern-stage { padding: 16px 12px; min-height: 0; }
+  .lever-bank { gap: 6px; padding: 14px 8px 10px; grid-auto-columns: minmax(0, 72px); }
+  .lever-plate { width: 48px; height: 96px; }
+  .lever-pivot, .lever-arm { top: 50px; }
+  .lever-arm { height: 32px; }
+  .ledger { padding: 12px 14px 12px 34px; }
+  .ledger-rows.is-two { grid-template-columns: minmax(0, 1fr); }
+  .order-lamp i { width: 42px; height: 42px; }
+  .order-lamp b { margin-top: 9px; font-size: 21px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lantern-stage.is-entering > *, .word-entry.is-locked .slot, .lantern.is-flare .lantern-halo, .lantern.is-flare .lantern-pane .lantern-glass,
+  .lever-bank.is-missed .lever-arm, .lever-bank.is-missed .lever-lamp, .lantern-try.is-going path { animation: none; }
+  .order-lamp i { animation-duration: 1ms; animation-delay: 0s; }
+  .lever-arm { transition: none; }
+  .floor-door-leaf { animation: none; transform: rotateY(-104deg); }
+}

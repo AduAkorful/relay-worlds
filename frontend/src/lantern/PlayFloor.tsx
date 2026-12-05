@@ -22,6 +22,11 @@ import { sendWithSession } from "../session/chain";
 import { lanternScope } from "../session/scope";
 import { useSession } from "../session/useSession";
 import { ReadySession } from "../ui/ReadySession";
+import { PlayerName } from "../ui/PlayerName";
+import type { ChronicleItem } from "../ui/GameFrame";
+import { reducedMotion } from "../motion/choreo";
+import { FloorDoor } from "./FloorDoor";
+import { LanternTable, type Rung } from "./LanternTable";
 
 export function PlayFloor({ config, worldId, lobby, progress, seat, address, nodeDown, height, onConnect, onSheet, guests = [], needsResult = false }: {
   config: AppConfig;
@@ -139,6 +144,29 @@ export function PlayFloor({ config, worldId, lobby, progress, seat, address, nod
   const hint = progress.hintLevel > 0 && clue ? hintSentence(progress.stage === "sequence" ? "sequence" : "code", progress.hintLevel, clue.word, clue.order) : "";
   const switchCount = clue?.order.length || tier?.switches[progress.floor - 1] || 0;
 
+  // A solve or a cleared floor plays a moment on the read that shows it, then the next room slides in.
+  // The page stays mounted across rooms, so the last room's clue is still here to lock in gold.
+  const [moment, setMoment] = useState<Moment>(null);
+  const lastRoom = useRef({ floor: progress.floor, stage: progress.stage });
+  const momentTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (momentTimer.current) clearTimeout(momentTimer.current); }, []);
+  useEffect(() => {
+    const before = lastRoom.current;
+    if (before.floor === progress.floor && before.stage === progress.stage) return;
+    lastRoom.current = { floor: progress.floor, stage: progress.stage };
+    setWord("");
+    setChosen([]);
+    setBlink(false);
+    setProblem("");
+    setClue(null);
+    if (momentTimer.current) clearTimeout(momentTimer.current);
+    const solved = before.stage === "code" && progress.stage === "sequence" && before.floor === progress.floor;
+    const cleared = before.stage === "sequence" && (progress.floor > before.floor || progress.stage === "finale");
+    if (reducedMotion() || (!solved && !cleared)) { setMoment(null); return; }
+    setMoment(solved && clue ? { kind: "solve", clue } : { kind: "clear", floor: before.floor, last: progress.stage === "finale" });
+    momentTimer.current = setTimeout(() => setMoment(null), solved ? 1000 : 1700);
+  }, [progress.floor, progress.stage]); // eslint-disable-line react-hooks/exhaustive-deps -- the clue is read as it was in the last room
+
   if (!rooms) return <p className="room-line">This world doesn't name its rooms.</p>;
 
   async function sign(pkg: string, func: string, args: string[], fallback: string, facts: [string, string][]) {
@@ -212,59 +240,142 @@ export function PlayFloor({ config, worldId, lobby, progress, seat, address, nod
 
   const run = progress.runId;
   const n = String(progress.floor);
+  const playing = progress.stage === "code" || progress.stage === "sequence";
+
+  const sessionCard = scope && !expired && (playing || progress.stage === "finale") && (
+    <ReadySession config={config} scope={scope} session={keyed.session} nodeDown={nodeDown} onRegister={keyed.register} onForget={keyed.forget} onSheet={onSheet} onConnect={onConnect} />
+  );
+  const bankBox = landing && (
+    <section className="game-box landing-banner" aria-label="Bank">
+      <p>{progress.floor - 1} {progress.floor - 1 === 1 ? "floor" : "floors"} cleared. Bank {progress.floor - 1 === 1 ? "it" : "them"}, or keep going.</p>
+      {progress.bank.seat === seat ? <p>Your partner confirms the bank.</p> : (
+        <button className="flame-button" type="button" disabled={nodeDown} onClick={() => {
+          const fallback = transactionLink(config, rooms.vault, "Bank", { runID: run });
+          void sign(rooms.vault, "Bank", [run], fallback, [["Run", run], ["Floors", String(progress.floor - 1)]]);
+        }}>{progress.bank.seat ? "Confirm the bank" : `Bank ${progress.floor - 1} ${progress.floor - 1 === 1 ? "floor" : "floors"}`}</button>
+      )}
+    </section>
+  );
+  const rekeyCard = progress.split && !expired && playing &&
+    (keyMissing || Boolean(partnerRequest?.version && partnerRequest.version !== "0") || recoveryStatus) && (
+    <div className="rekey-card">
+      {keyMissing && <>
+        <p>A partner who still has the key can restore it here.</p>
+        <button className="quiet-button" type="button" disabled={nodeDown} onClick={() => { void rekey(); }}>
+          {request?.recipient ? "Replace recovery request" : "Register a new key"}
+        </button>
+      </>}
+      {partnerRequest?.recipient && !keyMissing && (
+        <button className="quiet-button" type="button" disabled={nodeDown} onClick={() => { void sendSealed(); }}>
+          {partnerRequest.sealed ? "Resend the key" : "Send the key"}
+        </button>
+      )}
+      {recoveryStatus && <p role="status">{recoveryStatus}</p>}
+      {keyMissing && <button className="quiet-button" type="button" disabled={nodeDown} onClick={() => {
+        const fallback = transactionLink(config, rooms.signal, "Settle", { runID: run, reason: "keys" });
+        void sign(rooms.signal, "Settle", [run, "keys"], fallback, [["Run", run], ["Outcome", "End this run for both players."]]);
+      }}>End run for lost keys</button>}
+    </div>
+  );
+
+  // The floor's game: the shared frame, with the room on the stage.
+  if (playing || moment) {
+    const room = moment?.kind === "solve" ? "code" : moment?.kind === "clear" ? "sequence" : progress.stage as "code" | "sequence";
+    const actor = moment ? null : room === "code" ? codeActor : switchActor;
+    const shownFloor = moment?.kind === "clear" ? moment.floor : progress.floor;
+    const yours = actor === seat;
+    const status = moment?.kind === "solve" ? { title: "The code is right.", note: "The switch room wakes.", tone: "good" as const }
+      : moment?.kind === "clear" ? { title: `Floor ${moment.floor} cleared.`, note: moment.last ? "The vault is next." : `Floor ${moment.floor + 1} is below. The seats swap.`, tone: "good" as const }
+        : expired ? { title: "This floor's deadline has passed.", note: "Record the ending to close the run.", tone: "alert" as const }
+          : sending ? { title: "Your move is on its way to the chain.", note: "The page moves on when the block shows it." }
+            : { title: yours ? (room === "code" ? "Your move: type the code" : "Your move: throw the levers") : (room === "code" ? `${seatName[actor ?? codeActor]} types the code` : `${seatName[actor ?? switchActor]} throws the levers`),
+              note: yours ? (progress.split ? "Your partner holds the other half. Talk it through." : "Both halves are on your screen in an open run.") : "Read your half aloud. Your partner makes this move." };
+    let stage;
+    if (moment?.kind === "clear") {
+      stage = <FloorDoor floor={moment.floor} last={moment.last} />;
+    } else if (moment?.kind === "solve") {
+      stage = <CodeEntry clue={moment.clue} seat={seat} actor={codeActor} split={progress.split} word={moment.clue.word} blink={false} locked flare onChange={() => undefined} />;
+    } else {
+      stage = (
+        <>
+          {versionNote && <p className="field-error" role="alert">{versionNote}</p>}
+          {progress.stage === "code" && clue && (
+            <CodeEntry clue={clue} seat={seat} actor={codeActor} split={progress.split} word={word} blink={blink} onChange={(next) => { setWord(next); setBlink(false); }} />
+          )}
+          {progress.stage === "sequence" && clue && (
+            <SwitchEntry clue={clue} count={switchCount} seat={seat} codeActor={codeActor} actor={switchActor} split={progress.split} chosen={chosen} blink={blink} onToggle={(value) => {
+              setBlink(false);
+              setChosen((current) => current.includes(value) ? current.filter((item) => item !== value) : [...current, value]);
+            }} />
+          )}
+          {blink && (
+            <p className="reject-note" role="alert">
+              <span className="reject-aside">The {batonNoun} blinked.</span>
+              <b>{progress.stage === "sequence" ? "That switch order is incorrect." : "That code is incorrect."}</b>
+              <span>Change it and try again.</span>
+            </p>
+          )}
+          {!clue && !versionNote && <p className="half-note" role="status">{keyMissing ? "This browser is missing the floor key." : "Reading the floor…"}</p>}
+          {hint && <p className="hint-line">Hint: {hint}</p>}
+          {problem && <p className="field-error" role="alert">{problem}</p>}
+          {!yours && clue && <p className="half-note">Your partner makes this move.</p>}
+          {yours && clue && (
+            <div className="lantern-stage-actions">
+              {progress.stage === "code" ? (
+                <button className="flame-button" type="button" disabled={nodeDown || expired || sending || word.length !== clue.word.length} onClick={() => { void submitCode(); }}>Send the code</button>
+              ) : (
+                <button className="flame-button" type="button" disabled={nodeDown || expired || sending || chosen.length !== switchCount || switchCount < 1} onClick={() => { void submitOrder(); }}>Set the switches</button>
+              )}
+            </div>
+          )}
+          {sending && <p className="chain-status" role="status"><span className="chain-dot" />Your move is on its way to the chain.</p>}
+        </>
+      );
+    }
+    const hintsUsed = room === "code" ? (floor?.hintCode ?? 0) : (floor?.hintSequence ?? 0);
+    return (
+      <LanternTable
+        viewer={seat}
+        names={{ a: progress.seats.a ? <PlayerName address={progress.seats.a} /> : seatName.a, b: progress.seats.b ? <PlayerName address={progress.seats.b} /> : seatName.b }}
+        room={room}
+        actor={actor}
+        codeActor={actingSeat(shownFloor, "code")}
+        floor={shownFloor}
+        floors={progress.floors.length}
+        ladder={ladderOf(worldId, progress, moment?.kind === "clear" ? moment.floor : 0)}
+        triesLeft={moment ? null : progress.triesLeft}
+        triesMax={moment ? 0 : tier?.attempts ?? 0}
+        hintsUsed={Math.max(hintsUsed, progress.hintLevel)}
+        hintsMax={tier?.hintLevels ?? 0}
+        status={status}
+        stageKey={moment?.kind === "clear" ? `door-${moment.floor}` : `${progress.floor}-${room}`}
+        stage={stage}
+        before={sessionCard}
+        panelTop={bankBox}
+        actions={!moment && playing && !expired && tier && progress.hintLevel < tier.hintLevels ? (
+          <button className="quiet-button" type="button" disabled={nodeDown} onClick={() => {
+            const pkg = progress.stage === "code" ? rooms.signal : rooms.switches;
+            const fallback = transactionLink(config, pkg, "Hint", { runID: run, floor: n });
+            void sign(pkg, "Hint", [run, n], fallback, [["Run", run], ["Floor", n]]);
+          }}>Take a hint</button>
+        ) : expired ? (
+          <button className="quiet-button" type="button" disabled={nodeDown} onClick={() => {
+            const fallback = transactionLink(config, rooms.signal, "Settle", { runID: run, reason: "" });
+            void sign(rooms.signal, "Settle", [run, ""], fallback, [["Run", run], ["Reason", "The block budget has passed."]]);
+          }}>Record the ending</button>
+        ) : null}
+        panelEnd={rekeyCard}
+        chronicle={chronicleOf(progress)}
+      />
+    );
+  }
 
   return (
     <div className="signal-stage">
-      {scope && !expired && (progress.stage === "code" || progress.stage === "sequence" || progress.stage === "finale") && (
-        <ReadySession config={config} scope={scope} session={keyed.session} nodeDown={nodeDown} onRegister={keyed.register} onForget={keyed.forget} onSheet={onSheet} onConnect={onConnect} />
-      )}
+      {sessionCard}
       {versionNote && <p className="field-error" role="alert">{versionNote}</p>}
-      {landing && (
-        <div className="landing-banner">
-          <p>{progress.floor - 1} {progress.floor - 1 === 1 ? "floor" : "floors"} cleared. Bank {progress.floor - 1 === 1 ? "it" : "them"}, or keep going.</p>
-          {progress.bank.seat === seat ? <p>Your partner confirms the bank.</p> : (
-            <button className="flame-button" type="button" disabled={nodeDown} onClick={() => {
-              const fallback = transactionLink(config, rooms.vault, "Bank", { runID: run });
-              void sign(rooms.vault, "Bank", [run], fallback, [["Run", run], ["Floors", String(progress.floor - 1)]]);
-            }}>{progress.bank.seat ? "Confirm the bank" : `Bank ${progress.floor - 1} ${progress.floor - 1 === 1 ? "floor" : "floors"}`}</button>
-          )}
-        </div>
-      )}
-      {progress.stage === "code" && clue && (
-        <CodeEntry clue={clue} seat={seat} actor={codeActor} split={progress.split} word={word} blink={blink} onChange={(next) => { setWord(next); setBlink(false); }} />
-      )}
-      {progress.stage === "sequence" && clue && (
-        <SwitchEntry clue={clue} count={switchCount} seat={seat} codeActor={codeActor} actor={switchActor} split={progress.split} chosen={chosen} blink={blink} onToggle={(value) => {
-          setBlink(false);
-          setChosen((current) => current.includes(value) ? current.filter((item) => item !== value) : [...current, value]);
-        }} />
-      )}
-      {blink && (progress.stage === "code" || progress.stage === "sequence") && (
-        <p className="reject-note" role="alert">
-          <span className="reject-aside">The {batonNoun} blinked.</span>
-          <b>{progress.stage === "sequence" ? "That switch order is incorrect." : "That code is incorrect."}</b>
-          <span>Change it and try again.</span>
-        </p>
-      )}
-      {(progress.stage === "code" || progress.stage === "sequence") && !clue && !versionNote && <p className="half-note" role="status">{keyMissing ? "This browser is missing the floor key." : "Reading the floor…"}</p>}
-      {expired && <p role="status">This floor’s deadline has passed.</p>}
-      {((progress.stage === "code" && seat !== codeActor) || (progress.stage === "sequence" && seat !== switchActor)) && <p className="half-note">Your partner makes this move.</p>}
-      {hint && <p className="hint-text">{hint}</p>}
       {problem && <p className="field-error" role="alert">{problem}</p>}
       {sending && <p className="chain-status" role="status"><span className="chain-dot" />Your move is on its way to the chain.</p>}
-      {progress.stage === "code" && seat === codeActor && clue && (
-        <button className="flame-button" type="button" disabled={nodeDown || expired || sending || word.length !== clue.word.length} onClick={() => { void submitCode(); }}>Send the code</button>
-      )}
-      {progress.stage === "sequence" && seat === switchActor && clue && (
-        <button className="flame-button" type="button" disabled={nodeDown || expired || sending || chosen.length !== switchCount || switchCount < 1} onClick={() => { void submitOrder(); }}>Set the switches</button>
-      )}
-      {(progress.stage === "code" || progress.stage === "sequence") && !expired && tier && progress.hintLevel < tier.hintLevels && (
-        <button className="quiet-button" type="button" disabled={nodeDown} onClick={() => {
-          const pkg = progress.stage === "code" ? rooms.signal : rooms.switches;
-          const fallback = transactionLink(config, pkg, "Hint", { runID: run, floor: n });
-          void sign(pkg, "Hint", [run, n], fallback, [["Run", run], ["Floor", n]]);
-        }}>Take a hint</button>
-      )}
       {progress.stage === "finale" && (
         <button className="flame-button" type="button" disabled={nodeDown} onClick={() => {
           const fallback = transactionLink(config, rooms.vault, "OpenVault", { runID: run });
@@ -281,33 +392,6 @@ export function PlayFloor({ config, worldId, lobby, progress, seat, address, nod
         const fallback = transactionLink(config, rooms.vault, "OpenVault", { runID: run });
         void sign(rooms.vault, "OpenVault", [run], fallback, [["Run", run]]);
       }}>Record result</button>}
-      {expired && (
-        <button className="quiet-button" type="button" disabled={nodeDown} onClick={() => {
-          const fallback = transactionLink(config, rooms.signal, "Settle", { runID: run, reason: "" });
-          void sign(rooms.signal, "Settle", [run, ""], fallback, [["Run", run], ["Reason", "The block budget has passed."]]);
-        }}>Record the ending</button>
-      )}
-      {progress.split && !expired && (progress.stage === "code" || progress.stage === "sequence") &&
-        (keyMissing || Boolean(partnerRequest?.version && partnerRequest.version !== "0") || recoveryStatus) && (
-        <div className="rekey-card">
-          {keyMissing && <>
-            <p>A partner who still has the key can restore it here.</p>
-            <button className="quiet-button" type="button" disabled={nodeDown} onClick={() => { void rekey(); }}>
-              {request?.recipient ? "Replace recovery request" : "Register a new key"}
-            </button>
-          </>}
-          {partnerRequest?.recipient && !keyMissing && (
-            <button className="quiet-button" type="button" disabled={nodeDown} onClick={() => { void sendSealed(); }}>
-              {partnerRequest.sealed ? "Resend the key" : "Send the key"}
-            </button>
-          )}
-          {recoveryStatus && <p role="status">{recoveryStatus}</p>}
-          {keyMissing && <button className="quiet-button" type="button" disabled={nodeDown} onClick={() => {
-            const fallback = transactionLink(config, rooms.signal, "Settle", { runID: run, reason: "keys" });
-            void sign(rooms.signal, "Settle", [run, "keys"], fallback, [["Run", run], ["Outcome", "End this run for both players."]]);
-          }}>End run for lost keys</button>}
-        </div>
-      )}
     </div>
   );
 
@@ -406,4 +490,31 @@ function budgetPassed(progress: Progress, height: string): boolean {
   const { start, length } = progress.budget;
   if (length <= 0 || start <= 0 || !/^\d+$/.test(height) || height.length > 15) return false;
   return start + length - Number(height) <= 0;
+}
+
+type Moment = { kind: "solve"; clue: Clue } | { kind: "clear"; floor: number; last: boolean } | null;
+const seatName = { a: "Player A", b: "Player B" } as const;
+
+/** The descent in the side panel: each floor with its state, linked to its replay. */
+function ladderOf(worldId: string, progress: Progress, clearing: number): Rung[] {
+  return progress.floors.map((record, index) => {
+    const n = index + 1;
+    const banked = n <= progress.banked;
+    const cleared = record.sequenceHeight > 0 || n === clearing;
+    const state: Rung["state"] = banked ? "banked" : cleared ? "cleared" : n === progress.floor && !clearing ? "current" : "ahead";
+    return { n, state, href: cleared || n <= progress.floor ? `/w/${worldId}/run/${progress.runId}/floor/${n}` : undefined };
+  });
+}
+
+/** What the chain has recorded on each floor so far, newest first. */
+function chronicleOf(progress: Progress): ChronicleItem[] {
+  const items: ChronicleItem[] = [];
+  progress.floors.forEach((record, index) => {
+    const n = index + 1;
+    if (record.missCode > 0) items.push({ key: `mc${n}`, text: `Floor ${n}: ${record.missCode} wrong ${record.missCode === 1 ? "code" : "codes"}. The light blinked.` });
+    if (record.codeHeight > 0) items.push({ key: `c${n}`, text: `Floor ${n}: the code was right, at height ${record.codeHeight}. The switch room woke.` });
+    if (record.missSequence > 0) items.push({ key: `ms${n}`, text: `Floor ${n}: the levers slipped back ${record.missSequence === 1 ? "once" : `${record.missSequence} times`}.` });
+    if (record.sequenceHeight > 0) items.push({ key: `s${n}`, text: `Floor ${n}: the levers held, at height ${record.sequenceHeight}. The floor's door opened.` });
+  });
+  return items.reverse();
 }

@@ -6,7 +6,7 @@ export type BatonState = "idle" | "yours" | "partner" | "pending" | "rejected" |
 
 export type BatonProps = { seed: string; state?: BatonState; size?: number; className?: string; label?: string };
 
-export type ClueArtProps = { colors?: string[]; lit?: number };
+export type ClueArtProps = { colors?: string[]; lit?: number; /** A brief flare when the code is solved. Art without one ignores it. */ flare?: boolean };
 
 export type RoomType = "invitation" | "code" | "sequence" | "finale" | "guest" | "custom";
 
