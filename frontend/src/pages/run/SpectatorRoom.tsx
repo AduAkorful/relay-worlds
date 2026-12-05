@@ -52,10 +52,11 @@ export function SpectatorRoom({ config, world, worldId, runId, hub, lobby, recor
   }, [config, lobby, progress.tier]);
   const lapse = useBankLapse(progress);
   const viewer = !address ? "" : address === progress.seats.a ? "a" : address === progress.seats.b ? "b" : "";
+  const won = viewer ? world.finale.won : world.finale.watched ?? world.finale.won;
   const title = progress.stage === "ended"
     ? world.finale.ended ? <>{world.finale.ended[0]}<em>{world.finale.ended[1]}</em></> : "The run ended"
     : progress.stage === "complete"
-      ? <>{world.finale.won[0]}<em>{world.finale.won[1]}</em></>
+      ? <>{won[0]}<em>{won[1]}</em></>
       : room?.type === "invitation" && viewer !== "b"
         ? <>Waiting for <em>Player B.</em></>
         : room
@@ -296,8 +297,8 @@ function ShareRun({ config, world, runId, record, result }: { config: AppConfig;
       {unranked && best && result && (best.lobby !== result.lobby || best.runId !== runId) && (
         <p className="epilogue-rank">
           {best.lobby === result.lobby
-            ? <>Your crew's best in this tier and clue mode is <a href={`/w/${world.id}/run/${best.runId}`}>run {best.runId.padStart(3, "0")}</a>. Only that run is on the board.</>
-            : <>Your crew's best in this tier and clue mode is a run from an earlier {world.name} Lobby. Only that run is on the board.</>}
+            ? <>This crew's best in this tier and clue mode is <a href={`/w/${world.id}/run/${best.runId}`}>run {best.runId.padStart(3, "0")}</a>. Only that run is on the board.</>
+            : <>This crew's best in this tier and clue mode is a run from an earlier {world.name} Lobby. Only that run is on the board.</>}
         </p>
       )}
       {unranked && best && result && best.lobby === result.lobby && best.runId === runId && <p className="epilogue-rank">This result is outside the current top 100 for its tier and clue mode.</p>}

@@ -52,6 +52,9 @@ export interface World {
     q: (selector: string) => Element[],
     at: number,
   ) => void;
-  /** Finale lines. `ended` is the heading when a run fails, with the second part in italic. */
-  finale: { ready: [string, string]; won: [string, string]; ended?: [string, string]; wonEpigraph?: EpigraphLine; endedEpigraph?: EpigraphLine };
+  /**
+   * Finale lines. `ended` is the heading when a run fails, with the second part in italic. `watched` replaces `won`
+   * for a viewer who holds no seat, when `won` speaks to the players.
+   */
+  finale: { ready: [string, string]; won: [string, string]; watched?: [string, string]; ended?: [string, string]; wonEpigraph?: EpigraphLine; endedEpigraph?: EpigraphLine };
 }

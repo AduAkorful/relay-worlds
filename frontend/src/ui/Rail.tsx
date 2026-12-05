@@ -36,9 +36,9 @@ export function Rail({ seat, current, holder, flame, inFlight = false, seed, log
   }));
 
   return (
-    <aside className="rail" aria-label="Your crew and the relay">
+    <aside className="rail" aria-label={seat === "spectator" ? "The crew and the relay" : "Your crew and the relay"}>
       <div className="crew">
-        <span className="eyebrow">Your crew</span>
+        <span className="eyebrow">{seat === "spectator" ? "The crew" : "Your crew"}</span>
         <SeatCard role="a" seat={seat} holder={holder} flame={flame} inFlight={inFlight} seed={seed} address={players.a} />
         <SeatCard role="b" seat={seat} holder={holder} flame={flame} inFlight={inFlight} seed={seed} address={players.b} vacant={!players.b && !!players.a} />
         {note && <p className="rail-note">{note}</p>}

@@ -145,6 +145,7 @@ export const orchard: World = {
   finale: {
     ready: ["The harvest is ", "in."],
     won: ["Your harvest is ", "in the book."],
+    watched: ["Their harvest is ", "in the book."],
     ended: ["The season ", "ran out."],
     wonEpigraph: { text: "What the two of you grew is written down now, and the press does the rest.", cite: "The Grower's Almanac, the last leaf" },
     endedEpigraph: { text: "Some years the frost wins and some years the clock does. The hill will be there next spring.", cite: "The Grower's Almanac" },

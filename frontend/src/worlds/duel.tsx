@@ -121,6 +121,7 @@ export const duel: World = {
   finale: {
     ready: ["The game is ", "decided."],
     won: ["Your names are ", "on the wall."],
+    watched: ["Their names are ", "on the wall."],
     wonEpigraph: { text: "Win or lose, both names go up. The wall remembers the game, not only the winner.", cite: "The Hall Chronicle, the last page" },
   },
 };
