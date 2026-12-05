@@ -1,6 +1,7 @@
 // The Duel's words for a game's state, shared by the hall, My runs and the replay.
 
 import type { DuelBoard } from "../chain/duel";
+import { PIECE_NAMES, type PieceKind } from "./pieces";
 
 export const ARMY_NAME = { a: "Dawn", b: "Dusk" } as const;
 
@@ -24,6 +25,22 @@ export function endingLine(board: Pick<DuelBoard, "result">): string {
     case "repetition": return "A draw. The same position came three times.";
     case "fifty": return "A draw. Fifty moves without a capture or a pawn move.";
   }
+}
+
+/**
+ * One move in plain words, for the chronicle: who moved what where, what it took, and check.
+ * The pieces' own voices stay in the battle's speech bubbles, so the log reads as a record.
+ */
+export function moveLine(seat: "a" | "b", piece: PieceKind, uci: string, taken: PieceKind | null, check: boolean): string {
+  const army = ARMY_NAME[seat];
+  const to = uci.slice(2, 4);
+  const promoted = uci.length === 5 ? PIECE_NAMES[uci[4] as PieceKind] : "";
+  let line: string;
+  if (piece === "k" && Math.abs(uci.charCodeAt(2) - uci.charCodeAt(0)) === 2) line = `${army} castles on the ${uci[2] === "g" ? "king's" : "queen's"} side.`;
+  else if (promoted) line = `${army}'s pawn ${taken ? `takes the ${PIECE_NAMES[taken]} on ${to}` : `reaches ${to}`} and becomes a ${promoted}.`;
+  else if (taken) line = `${army}'s ${PIECE_NAMES[piece]} takes the ${PIECE_NAMES[taken]} on ${to}.`;
+  else line = `${army}'s ${PIECE_NAMES[piece]} to ${to}.`;
+  return check ? `${line} Check.` : line;
 }
 
 /** How a game ended, under a title that already names the winner. */

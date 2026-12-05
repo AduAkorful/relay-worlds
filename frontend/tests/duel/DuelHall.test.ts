@@ -3,7 +3,7 @@ import type { DuelBoard, DuelHow } from "../../src/chain/duel";
 import { cellOf, squareAt } from "../../src/duel/Board";
 import { fromFen, squareOf } from "../../src/duel/rules";
 import { allLines, makeVoice, underdog } from "../../src/duel/voices";
-import { endingLine, stateLine } from "../../src/duel/words";
+import { endingLine, moveLine, stateLine } from "../../src/duel/words";
 import { CLAIM_MARGIN, START_FEN, clockState, planFor, replayPositions } from "../../src/duel/DuelHall";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -110,6 +110,22 @@ describe("endingLine", () => {
     const late = boardWith({ clock: { move: 60, grace: 10, since: 1000, deadline: 1060, closes: 1070, now: 1071 } });
     expect(stateLine(late, "a")).toBe("Your time ran out");
     expect(stateLine(late, "b")).toBe("Their time ran out. Claim the game");
+  });
+});
+
+describe("moveLine", () => {
+  it("writes each move as a plain record", () => {
+    expect(moveLine("a", "n", "g1f3", null, false)).toBe("Dawn's knight to f3.");
+    expect(moveLine("b", "b", "c5f2", "p", true)).toBe("Dusk's bishop takes the pawn on f2. Check.");
+    expect(moveLine("a", "k", "e1g1", null, false)).toBe("Dawn castles on the king's side.");
+    expect(moveLine("b", "k", "e8c8", null, false)).toBe("Dusk castles on the queen's side.");
+    expect(moveLine("a", "p", "e7e8q", null, false)).toBe("Dawn's pawn reaches e8 and becomes a queen.");
+    expect(moveLine("a", "p", "d7c8n", "r", true)).toBe("Dawn's pawn takes the rook on c8 and becomes a knight. Check.");
+  });
+
+  it("never carries a piece's voice", () => {
+    const line = moveLine("a", "q", "d1h5", "p", false);
+    for (const voice of allLines()) expect(line).not.toContain(voice);
   });
 });
 

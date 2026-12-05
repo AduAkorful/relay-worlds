@@ -18,7 +18,7 @@ import { playMove, settle, type FightMode, type FightPlan } from "./fight";
 import { PIECE_NAMES, type PieceKind } from "./pieces";
 import { apply, checkMove, fromFen, legalMoves, needsPromotion, squareName, squareOf, targetsFrom, toFen, uciOf, type Pos } from "./rules";
 import { makeVoice, type Line, type VoiceKind } from "./voices";
-import { ARMY_NAME, endingLine, howLine } from "./words";
+import { ARMY_NAME, endingLine, howLine, moveLine } from "./words";
 import { tierName } from "../chain/tiers";
 import { PlayerName } from "../ui/PlayerName";
 import { sendWithSession } from "../session/chain";
@@ -155,7 +155,6 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
   const spoken = useRef(new Set<string>());
   const verdictPlayed = useRef(false);
   const heard = useRef(false);
-  const lineCount = useRef(0);
 
   /** Adds a chronicle line once. A key already in the list is skipped, so a replayed read cannot repeat it. */
   function chronicleAdd(item: Chronicle) {
@@ -177,8 +176,8 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
       if (spoken.current.has(once)) return;
       spoken.current.add(once);
     }
-    chronicleAdd({ key: `voice-${(lineCount.current += 1)}`, text: line.text, voice: line.id });
-    // Speech bubbles belong to the battle; quick play keeps the voices in the chronicle only.
+    // The voices are the battle's speech bubbles. The chronicle is a plain record of the moves,
+    // so quick play and a screen reader get the game without the comedy.
     if (at === null || !battleRef.current) return;
     const bubble: Bubble = { key: `${Date.now()}-${line.id}-${Math.random()}`, text: line.text, cell: at, army: army(side) };
     // One voice at a time: the cry and the fall share a square, so two bubbles would cover each other.
@@ -200,6 +199,7 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
       verdictPlayed.current = true;
       if (heard.current) cue(result.winner === "a" ? "win-a" : result.winner === "b" ? "win-b" : "draw");
     }
+    chronicleAdd({ key: "end", text: endingLine(read) });
     const loser = result.winner === "a" ? "b" : "a";
     if (result.how === "mate") { king(pos, loser, "mateLose", "end-lose"); king(pos, result.winner as "a" | "b", "mateWin", "end-win"); }
     else if (result.how === "time") king(pos, result.winner as "a" | "b", "timeWin", "end-win");
@@ -225,7 +225,7 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
       // A game that was already over when the page opened is not announced with music.
       if (board.result) verdictPlayed.current = true;
       heard.current = true;
-      if (board.moves.length === 0) speak(null, voice("start", "w"), "a", "start");
+      if (board.moves.length === 0) chronicleAdd({ key: "start", text: "The game begins. Dawn, white, moves first." });
       return;
     }
     if (prevTarget === next) {
@@ -270,13 +270,9 @@ export function DuelHall({ config, worldId, lobby, progress, address, nodeDown, 
           new Promise<void>((resolve) => { skipFight.current = () => { skipped = true; resolve(); }; setTimeout(resolve, FIGHT_LIMIT_MS); }),
         ]);
         skipFight.current = null;
+        chronicleAdd({ key: `${n}-move`, text: moveLine(mover, plan.attacker, added.uci, plan.victim?.kind ?? null, board.check && !board.result) });
         if (plan.victim) {
           if (fighting) speak(plan.to, voice(plan.victim.kind, "fall"), other, `fall-${n}`);
-          if (!spoken.current.has(`take-${n}`)) {
-            spoken.current.add(`take-${n}`);
-            const name = `${ARMY_NAME[mover]}'s ${PIECE_NAMES[plan.attacker]} takes the ${PIECE_NAMES[plan.victim.kind]} on ${added.uci.slice(2, 4)}.`;
-            chronicleAdd({ key: `${n}-take`, text: name });
-          }
           if (fighting && Math.random() < 0.4) speak(plan.to, voice(plan.attacker, "boast"), mover, `boast-${n}`);
         }
         if (added.uci.length === 5) speak(plan.to, voice("p", "promote"), mover, `promote-${n}`);
