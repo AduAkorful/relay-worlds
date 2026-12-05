@@ -1,5 +1,5 @@
 // The top bar's sound controls: a speaker for on and off, and a settings button with the music and effects
-// levels. And the one-time offer to play with sound, which a browser needs anyway: audio can only start from the player's own tap.
+// levels. And the one-time notice that sound starts with the first tap, since a browser only lets audio start from the player's own tap.
 import { useEffect, useRef, useState } from "react";
 import { declineSound, setEffectsVolume, setMusicVolume, setSoundEnabled, useSoundSettings } from "../sound/sound";
 
@@ -29,7 +29,7 @@ export function SoundButton() {
   const sound = useSoundSettings();
   const label = sound.on ? "Turn sound off" : "Turn sound on";
   return (
-    <button type="button" className="icon-button" aria-label={label} title={label} onClick={() => setSoundEnabled(!sound.on)}>
+    <button type="button" className="icon-button" data-sound-control aria-label={label} title={label} onClick={() => setSoundEnabled(!sound.on)}>
       <SpeakerIcon on={sound.on} />
     </button>
   );
@@ -54,7 +54,7 @@ export function SoundSettingsButton() {
   }, [open]);
 
   return (
-    <div className="sound-wrap" ref={wrap}>
+    <div className="sound-wrap" ref={wrap} data-sound-control>
       <button type="button" className="icon-button" aria-label="Volume settings" title="Volume settings" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((value) => !value)}>
         <SlidersIcon />
       </button>
@@ -76,14 +76,14 @@ export function SoundSettingsButton() {
   );
 }
 
-/** Asked once, on the first page with music. Either answer is remembered. */
+/** Shown until the visitor chooses. A tap anywhere else counts as sound on. Either answer is remembered. */
 export function SoundOffer() {
   const sound = useSoundSettings();
   if (sound.chosen) return null;
   return (
-    <div className="sound-offer" role="region" aria-label="Sound">
+    <div className="sound-offer" role="region" aria-label="Sound" data-sound-control>
       <SpeakerIcon on />
-      <span>Play with music and sound?</span>
+      <span>Music and sound start with your first tap.</span>
       <button type="button" className="quiet-button" onClick={() => setSoundEnabled(true)}>Sound on</button>
       <button type="button" className="text-link" onClick={declineSound}>Not now</button>
     </div>

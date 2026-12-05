@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { nextBoundary, stemGain } from "../../src/sound/engine";
 import { SCORE_EFFECTS, SCORE_STYLES } from "../../src/sound/manifest";
 import { SCORE_MIX } from "../../src/sound/mix";
-import { beepFor } from "../../src/sound/sound";
+import { beepFor, firstTapStartsSound } from "../../src/sound/sound";
 import { duelState, orchardState, runState, styleFor } from "../../src/sound/states";
 
 const progress = (over: Partial<Parameters<typeof runState>[1]> = {}) => ({
@@ -112,5 +112,18 @@ describe("the score's files", () => {
     expect(beepFor("win-b")).toBe("finale");
     expect(beepFor("tile")).toBe("tick");
     expect(beepFor("plant-pine")).toBe("lock");
+  });
+});
+
+describe("the first tap", () => {
+  it("turns sound on for a visitor who hasn't chosen", () => {
+    expect(firstTapStartsSound({ chosen: false }, false)).toBe(true);
+    expect(firstTapStartsSound({ chosen: false }, false, "Enter")).toBe(true);
+  });
+
+  it("leaves a choice alone, a sound control, and keys that only move focus or close", () => {
+    expect(firstTapStartsSound({ chosen: true }, false)).toBe(false);
+    expect(firstTapStartsSound({ chosen: false }, true)).toBe(false);
+    for (const key of ["Tab", "Escape", "Shift"]) expect(firstTapStartsSound({ chosen: false }, false, key)).toBe(false);
   });
 });

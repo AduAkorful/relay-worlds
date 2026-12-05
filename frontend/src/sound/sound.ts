@@ -195,6 +195,15 @@ export function setEffectsVolume(level: number) {
   emit();
 }
 
+/**
+ * Whether a tap or key press turns sound on for a visitor who hasn't chosen yet. A sound control decides for
+ * itself, and moving focus or closing something is not taken as a yes.
+ */
+export function firstTapStartsSound(current: Pick<SoundSettings, "chosen">, onSoundControl: boolean, key = ""): boolean {
+  if (current.chosen || onSoundControl) return false;
+  return !["Tab", "Escape", "Shift", "Control", "Alt", "Meta", "CapsLock"].includes(key);
+}
+
 /** "Not now" on the offer: sound stays off, and the offer does not come back. */
 export function declineSound() {
   settings = { ...settings, on: false, chosen: true };
@@ -289,8 +298,15 @@ function beep(name: string) {
 // ---------- The browser ----------
 
 if (typeof window !== "undefined") {
-  // Audio may only start from a tap or a key. The first one after sound is on starts it.
-  const unlock = () => {
+  // Audio may only start from a tap or a key. A visitor who hasn't chosen yet gets sound from their first one;
+  // after that, the first one after sound is on starts it.
+  const unlock = (event: Event) => {
+    const target = event.target as { closest?: (selector: string) => unknown } | null;
+    const key = event instanceof KeyboardEvent ? event.key : "";
+    if (firstTapStartsSound(settings, Boolean(target?.closest?.("[data-sound-control]")), key)) {
+      setSoundEnabled(true);
+      return;
+    }
     if (!settings.on) return;
     if (ensure()) {
       if (ctx!.state === "suspended") void ctx!.resume();
