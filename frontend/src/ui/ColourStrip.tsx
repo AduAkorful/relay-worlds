@@ -5,7 +5,7 @@ import type { ClueArtProps } from "../worlds/types";
 export function ColourStrip({ colors = [] }: ClueArtProps) {
   return (
     <div className="colour-strip" role="img" aria-label={colors.length ? `The signal shows ${colors.join(", ")}` : "The signal"}>
-      {colors.map((color, index) => <i key={`${color}-${index}`} style={{ background: swatchColor(color) ?? "transparent" }} />)}
+      {colors.map((color, index) => <i key={`${color}-${index}`} style={{ background: color === "dark" ? "#14100b" : swatchColor(color) ?? "transparent" }} />)}
     </div>
   );
 }

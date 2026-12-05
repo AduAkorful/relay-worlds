@@ -20,9 +20,12 @@ function LanternMark({ size = 26 }: { size?: number }) {
   );
 }
 
+/** A lamp the lantern shows unlit. It could be any letter. */
+export const DARK = "dark";
+
 /**
  * The lantern: glass panes in a black-iron frame under a pierced roof, hung from a bail.
- * Each pane glows with one colour of the clue, in order, with its colour named under it.
+ * Each pane glows with one colour of the clue, in order, with its colour named under it. A dark pane stays sooty.
  */
 export function Lantern({ lit, colors = [], flare = false }: { lit?: number; colors?: string[]; flare?: boolean }) {
   const uid = useId().replace(/:/g, "");
@@ -44,7 +47,12 @@ export function Lantern({ lit, colors = [], flare = false }: { lit?: number; col
             <stop offset="0" stopColor="var(--lantern-iron-hi)" />
             <stop offset="1" stopColor="var(--lantern-iron)" />
           </linearGradient>
-          {colors.map((color, index) => (
+          {colors.map((color, index) => color === DARK ? (
+            <radialGradient key={index} id={`${uid}-g${index}`} cx="50%" cy="40%" r="75%">
+              <stop offset="0" stopColor="#3a3026" />
+              <stop offset="1" stopColor="#0d0a07" />
+            </radialGradient>
+          ) : (
             <radialGradient key={index} id={`${uid}-g${index}`} cx="50%" cy="58%" r="70%">
               <stop offset="0" stopColor={index < glow ? "#fff6dc" : swatch(color)} stopOpacity={index < glow ? 0.7 : 0.25} />
               <stop offset="0.22" stopColor={swatch(color)} stopOpacity={index < glow ? 1 : 0.35} />
@@ -70,7 +78,7 @@ export function Lantern({ lit, colors = [], flare = false }: { lit?: number; col
           const x = left + POST + index * (PANE + POST);
           const arch = `M${x} ${glassBottom} V ${glassTop + 22} A ${PANE / 2} 22 0 0 1 ${x + PANE} ${glassTop + 22} V ${glassBottom} Z`;
           return (
-            <g key={`${color}-${index}`} className={`lantern-pane${index < glow ? " is-lit" : ""}`} style={{ ["--i" as string]: index }}>
+            <g key={`${color}-${index}`} className={`lantern-pane${color === DARK ? " is-dark" : index < glow ? " is-lit" : ""}`} style={{ ["--i" as string]: index }}>
               <path d={arch} className="lantern-glass" fill={`url(#${uid}-g${index})`} />
               <path d={`M${x + 9} ${glassBottom - 10} V ${glassTop + 26}`} className="lantern-sheen" />
               <text x={x + PANE / 2} y={glassTop + 20} className="lantern-index" textAnchor="middle">{index + 1}</text>
@@ -85,7 +93,7 @@ export function Lantern({ lit, colors = [], flare = false }: { lit?: number; col
         <rect x={left - 6} y={glassBottom} width={inner + 12} height={10} rx={2} fill={`url(#${uid}-iron)`} />
         <path d={`M${left + 4} ${glassBottom + 10} H ${right - 4} L ${right + 10} ${glassBottom + 26} H ${left - 10} Z`} fill={`url(#${uid}-iron)`} />
         {labelled && colors.map((color, index) => (
-          <text key={index} x={left + POST + index * (PANE + POST) + PANE / 2} y={H - 8} className="lantern-label" textAnchor="middle">{color}</text>
+          <text key={index} x={left + POST + index * (PANE + POST) + PANE / 2} y={H - 8} className={`lantern-label${color === DARK ? " is-dark" : ""}`} textAnchor="middle">{color}</text>
         ))}
       </svg>
     </div>

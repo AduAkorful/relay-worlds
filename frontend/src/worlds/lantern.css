@@ -55,6 +55,10 @@
 .ledger-dots { align-self: end; margin-bottom: 11px; border-bottom: 2px dotted rgb(60 45 25 / .4); }
 .ledger-rows b { font: 400 28px/1 var(--font-display); color: var(--paper-ink); min-width: 1ch; text-align: center; }
 
+.lantern-pane.is-dark .lantern-sheen { stroke: rgb(255 255 255 / .08); }
+.lantern-pane.is-dark .lantern-index { fill: rgb(255 255 255 / .35); }
+.lantern-label.is-dark { font-style: italic; opacity: .75; }
+
 /* The order: numbered lamps that light one after another. */
 .order-lamps { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 12px; }
 .order-lamp { display: grid; justify-items: center; gap: 4px; }
