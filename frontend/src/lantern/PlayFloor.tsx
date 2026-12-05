@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AppConfig } from "../config";
 import type { Progress } from "../chain/progress";
-import { parseClue, type Clue } from "../chain/clue";
+import { parseClue } from "../chain/clue";
 import { actingSeat, roomPaths } from "../chain/rooms";
 import { readTiers, type TierRow } from "../chain/tiers";
 import { queryString, transactionLink } from "../gno";
@@ -10,6 +10,7 @@ import { loadPrivateKey, makeFloorKey } from "../keys/floorKey";
 import { openSecret, sealRecovery } from "../keys/seal";
 import { saveRunSecret } from "../keys/secret";
 import { floorSeed, generateCode, generateOrder, hintSentence, puzzleVersion } from "./generate";
+import { floorHint, withPuzzles, type FloorClue } from "./clue";
 import { useWorld } from "../worlds/context";
 import { matchesAnchor, readRecovery, recoveryContext, secretFor, secretId, type Recovery } from "../keys/recovery";
 import type { GuestRoom } from "../chain/directory";
@@ -56,7 +57,7 @@ export function PlayFloor({ config, worldId, lobby, progress, seat, address, nod
   const identity = secretId(config, lobby, progress);
   const canSign = useRef(!nodeDown);
   canSign.current = !nodeDown;
-  const [clue, setClue] = useState<Clue | null>(null);
+  const [clue, setClue] = useState<FloorClue | null>(null);
   const [versionNote, setVersionNote] = useState("");
   const [problem, setProblem] = useState("");
   const [word, setWord] = useState("");
@@ -141,7 +142,8 @@ export function PlayFloor({ config, worldId, lobby, progress, seat, address, nod
   const deadlinePassed = useRef(expired);
   deadlinePassed.current = expired;
   const landing = !expired && progress.stage === "code" && progress.floor > 1 && (floor?.missCode ?? 0) === 0 && (floor?.codeHeight ?? 0) === 0;
-  const hint = progress.hintLevel > 0 && clue ? hintSentence(progress.stage === "sequence" ? "sequence" : "code", progress.hintLevel, clue.word, clue.order) : "";
+  const hintRoom = progress.stage === "sequence" ? "sequence" : "code";
+  const hint = progress.hintLevel > 0 && clue ? floorHint(clue, hintRoom, progress.hintLevel) || hintSentence(hintRoom, progress.hintLevel, clue.word, clue.order) : "";
   const switchCount = clue?.order.length || tier?.switches[progress.floor - 1] || 0;
 
   // A solve or a cleared floor plays a moment on the read that shows it, then the next room slides in.
@@ -289,7 +291,7 @@ export function PlayFloor({ config, worldId, lobby, progress, seat, address, nod
         : expired ? { title: "This floor's deadline has passed.", note: "Record the ending to close the run.", tone: "alert" as const }
           : sending ? { title: "Your move is on its way to the chain.", note: "The page moves on when the block shows it." }
             : { title: yours ? (room === "code" ? "Your move: type the code" : "Your move: throw the levers") : (room === "code" ? `${seatName[actor ?? codeActor]} types the code` : `${seatName[actor ?? switchActor]} throws the levers`),
-              note: yours ? (progress.split ? "Your partner holds the other half. Talk it through." : "Both halves are on your screen in an open run.") : "Read your half aloud. Your partner makes this move." };
+              note: yours ? (progress.split ? "Your partner holds the other half. Talk it through." : "Both halves are on your screen in an open run.") : "Work out the answer from your ledger and tell your partner. They make this move." };
     let stage;
     if (moment?.kind === "clear") {
       stage = <FloorDoor floor={moment.floor} last={moment.last} />;
@@ -300,7 +302,7 @@ export function PlayFloor({ config, worldId, lobby, progress, seat, address, nod
         <>
           {versionNote && <p className="field-error" role="alert">{versionNote}</p>}
           {progress.stage === "code" && clue && (
-            <CodeEntry clue={clue} seat={seat} actor={codeActor} split={progress.split} word={word} blink={blink} onChange={(next) => { setWord(next); setBlink(false); }} />
+            <CodeEntry clue={clue} seat={seat} actor={codeActor} split={progress.split} word={word} blink={blink} hintLevel={progress.hintLevel} onChange={(next) => { setWord(next); setBlink(false); }} />
           )}
           {progress.stage === "sequence" && clue && (
             <SwitchEntry clue={clue} count={switchCount} seat={seat} codeActor={codeActor} actor={switchActor} split={progress.split} chosen={chosen} blink={blink} onToggle={(value) => {
@@ -463,10 +465,15 @@ function actionTitle(func: string, args: string[], bankProposed: boolean): strin
   }
 }
 
-async function loadClue(config: AppConfig, signal: string, progress: Progress, tier: TierRow, seat: "a" | "b", identity: string, abort: AbortSignal): Promise<{ clue: Clue | null; note: string; missing?: boolean }> {
+async function loadClue(config: AppConfig, signal: string, progress: Progress, tier: TierRow, seat: "a" | "b", identity: string, abort: AbortSignal): Promise<{ clue: FloorClue | null; note: string; missing?: boolean }> {
   if (!progress.split) {
     const text = await queryString(config, `${signal}.GetClue(${progress.runId}, ${progress.floor})`, abort);
-    return { clue: parseClue(text), note: "" };
+    const open = parseClue(text);
+    // The chain's open clue is the v1 legend; the app draws this floor's puzzle on the same answers.
+    const salt = await queryString(config, `${signal}.Salt`, abort);
+    if (!salt) return { clue: open, note: "" };
+    const seed = await floorSeed(salt, Number(progress.runId), progress.floor);
+    return { clue: await withPuzzles(open, seed, progress.tier, progress.floor), note: "" };
   }
   const remote = await queryString(config, `${signal}.PuzzleVersion()`, abort);
   const local = await puzzleVersion();
@@ -483,7 +490,8 @@ async function loadClue(config: AppConfig, signal: string, progress: Progress, t
   const seed = await floorSeed(salt, Number(progress.runId), progress.floor);
   const code = await generateCode(seed, key, letters);
   const order = progress.stage === "sequence" ? await generateOrder(seed, code.word, switches) : [];
-  return { clue: { word: code.word, sequence: code.sequence, legend: code.letters.map((letter, index) => ({ letter, color: code.colors[index] ?? "" })), order }, note: "" };
+  const clue = { word: code.word, sequence: code.sequence, legend: code.letters.map((letter, index) => ({ letter, color: code.colors[index] ?? "" })), order };
+  return { clue: await withPuzzles(clue, seed, progress.tier, progress.floor), note: "" };
 }
 
 function budgetPassed(progress: Progress, height: string): boolean {
@@ -492,7 +500,7 @@ function budgetPassed(progress: Progress, height: string): boolean {
   return start + length - Number(height) <= 0;
 }
 
-type Moment = { kind: "solve"; clue: Clue } | { kind: "clear"; floor: number; last: boolean } | null;
+type Moment = { kind: "solve"; clue: FloorClue } | { kind: "clear"; floor: number; last: boolean } | null;
 const seatName = { a: "Player A", b: "Player B" } as const;
 
 /** The descent in the side panel: each floor with its state, linked to its replay. */

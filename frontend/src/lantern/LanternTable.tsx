@@ -10,13 +10,13 @@ const SEAT_NAME = { a: "Player A", b: "Player B" } as const;
 /** What each seat holds in a room. In an open run both see everything, but the roles stay. */
 export function holds(room: LanternRoom, seat: Seat, codeActor: Seat): string {
   if (room === "code") return seat === codeActor ? "The lamps" : "The ledger";
-  if (room === "sequence") return seat === codeActor ? "The order" : "The levers";
+  if (room === "sequence") return seat === codeActor ? "The instructions" : "The levers";
   return "";
 }
 
 function roleLine(room: LanternRoom, seat: Seat, codeActor: Seat): string {
-  if (room === "code") return seat === codeActor ? "reads the lamps, types the code" : "holds the ledger";
-  if (room === "sequence") return seat === codeActor ? "holds the order" : "throws the levers";
+  if (room === "code") return seat === codeActor ? "describes the lamps, types the signal" : "holds the ledger";
+  if (room === "sequence") return seat === codeActor ? "holds the instructions" : "throws the levers";
   return "";
 }
 

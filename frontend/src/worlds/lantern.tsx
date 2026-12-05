@@ -152,7 +152,7 @@ export const lantern: World = {
   floorNoun: "floor",
   rooms: [
     { key: "invitation", title: "The invitation", heading: ["A place is set ", "for you."], place: "The invitation", actor: "b", type: "invitation", who: "Player B accepts", epigraph: { text: "Two cups, two chairs, and one candle on the table between them.", cite: "The Keeper's Ledger, the first entry" } },
-    { key: "signal", title: "The Lantern Signal", heading: ["The ", "Lantern", " Signal"], place: "The Signal Room", actor: "a", type: "code", who: "Player A decodes", Clue: Lantern, epigraph: { text: "The lantern speaks only in colours. Only one of you was taught its alphabet.", cite: "The Keeper's Ledger" } },
+    { key: "signal", title: "The Lantern Signal", heading: ["The ", "Lantern", " Signal"], place: "The Signal Room", actor: "a", type: "code", who: "Player A decodes", Clue: Lantern, epigraph: { text: "The lantern speaks only in colours. Only one of you keeps the ledger that reads them.", cite: "The Keeper's Ledger" } },
     { key: "switches", title: "The switches", heading: ["The ", "{n}", " switches"], place: "The Switch Room", actor: "b", type: "sequence", who: "Player B aligns", epigraph: { text: "Turn them in the order the light remembers, not the order your hand prefers.", cite: "The Keeper's Ledger" } },
     { key: "vault", title: "The vault", heading: ["The ", "vault"], place: "The Vault", actor: "either", type: "finale", who: "Either player opens", epigraph: { text: "What was carried together opens together.", cite: "Words cut above the vault" } },
     { key: "bonus", title: "The keeper's epilogue", heading: ["The keeper's ", "epilogue"], place: "The keeper's epilogue", actor: "guest", type: "guest", who: "A guest room" },

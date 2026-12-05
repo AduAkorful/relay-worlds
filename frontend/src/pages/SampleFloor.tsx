@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import type { Clue } from "../chain/clue";
 import { actingSeat } from "../chain/rooms";
 import { floorSeed, generateCode, generateOrder, sha256 } from "../lantern/generate";
 import { CodeEntry, SwitchEntry } from "../lantern/FloorEntry";
+import { withPuzzles, type FloorClue } from "../lantern/clue";
 
 // The sample is a floor 1 made by the same generator the realms use, from a fixed seed
 // that no run can have. It is checked in this page and never sent to a chain.
@@ -16,22 +16,23 @@ const seatName = { a: "Player A", b: "Player B" } as const;
 
 type Stage = "code" | "switches" | "done";
 
-export async function sampleClue(): Promise<Clue> {
+export async function sampleClue(): Promise<FloorClue> {
   const seed = await floorSeed(sampleSalt, 1, floor);
   const key = await sha256(new TextEncoder().encode(sampleSalt));
   const code = await generateCode(seed, key, sampleLetters);
   const order = await generateOrder(seed, code.word, sampleSwitches);
-  return {
+  const clue = {
     word: code.word,
     sequence: code.sequence,
     legend: code.letters.map((letter, index) => ({ letter, color: code.colors[index] ?? "" })),
     order,
   };
+  return withPuzzles(clue, seed, "gentle", floor);
 }
 
 export function SampleFloor() {
   const [active, setActive] = useState(false);
-  const [clue, setClue] = useState<Clue | null>(null);
+  const [clue, setClue] = useState<FloorClue | null>(null);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<"a" | "b">(codeSeat);
   const [stage, setStage] = useState<Stage>("code");
@@ -79,7 +80,7 @@ export function SampleFloor() {
 
   return <section id="sample" className="prose-section sample-floor">
     <h2>Try a sample floor</h2>
-    <p>One floor, both screens. Each player sees half of the clue, so you read your half aloud and your partner acts on it. Switch screens to play both seats. <b>Sample</b> · nothing is signed or sent to a chain.</p>
+    <p>One floor, both screens. The player who acts sees the room and describes it; the other holds the keeper's ledger and works out the answer from it. Switch screens to play both seats. <b>Sample</b> · nothing is signed or sent to a chain.</p>
     {!active ? <button className="flame-button" type="button" onClick={() => setActive(true)}>Play sample</button> : failed ? (
       <p role="alert">The sample floor could not be made in this browser.</p>
     ) : !clue ? (
@@ -119,7 +120,7 @@ export function SampleFloor() {
             <span>In a run, that miss is recorded. Change it and try again.</span>
           </p>
         )}
-        {view !== actor && <p className="half-note">{seatName[actor]} makes this move. Switch to their screen when you've read your half.</p>}
+        {view !== actor && <p className="half-note">{seatName[actor]} makes this move. Switch to their screen when you've worked out the answer.</p>}
         {view === actor && stage === "code" && (
           <button className="flame-button" type="button" disabled={word.length !== clue.word.length} onClick={checkCode}>Check the code</button>
         )}

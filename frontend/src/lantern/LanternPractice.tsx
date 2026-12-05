@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import type { Clue } from "../chain/clue";
 import { actingSeat } from "../chain/rooms";
 import { reducedMotion } from "../motion/choreo";
 import { cue, effect } from "../sound/sound";
 import type { ChronicleItem } from "../ui/GameFrame";
 import { useWorld } from "../worlds/context";
-import { floorSeed, generateCode, generateOrder, hintSentence, sha256 } from "./generate";
+import { floorSeed, generateCode, generateOrder, sha256 } from "./generate";
+import { floorHint, withPuzzles, type FloorClue } from "./clue";
 import { CodeEntry, SwitchEntry } from "./FloorEntry";
 import { FloorDoor } from "./FloorDoor";
 import { LanternTable, type Rung } from "./LanternTable";
@@ -23,12 +23,13 @@ const seatName = { a: "Player A", b: "Player B" } as const;
 type Room = "code" | "sequence";
 type Moment = { kind: "solve"; word: string } | { kind: "clear"; floor: number } | null;
 
-async function clueFor(run: number, floor: number): Promise<Clue> {
+async function clueFor(run: number, floor: number): Promise<FloorClue> {
   const seed = await floorSeed(SALT, run, floor);
   const key = await sha256(new TextEncoder().encode(`${SALT}-${run}-${floor}`));
   const code = await generateCode(seed, key, LETTERS[floor - 1]!);
   const order = await generateOrder(seed, code.word, SWITCHES[floor - 1]!);
-  return { word: code.word, sequence: code.sequence, legend: code.letters.map((letter, i) => ({ letter, color: code.colors[i] ?? "" })), order };
+  const clue = { word: code.word, sequence: code.sequence, legend: code.letters.map((letter, i) => ({ letter, color: code.colors[i] ?? "" })), order };
+  return withPuzzles(clue, seed, "gentle", floor);
 }
 
 export function LanternPractice() {
@@ -36,7 +37,7 @@ export function LanternPractice() {
   const [run, setRun] = useState(() => 1 + Math.floor(Math.random() * 1_000_000));
   const [floor, setFloor] = useState(1);
   const [room, setRoom] = useState<Room>("code");
-  const [clue, setClue] = useState<Clue | null>(null);
+  const [clue, setClue] = useState<FloorClue | null>(null);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<"a" | "b">("a");
   const [word, setWord] = useState("");
@@ -130,7 +131,7 @@ export function LanternPractice() {
     ? { title: "The vault would open now.", note: "In a run, the chain records every handoff and ranks the finish.", tone: "good" as const }
     : clearing ? { title: `Floor ${floor} cleared.`, note: floor === LETTERS.length ? "The vault is next." : `Floor ${floor + 1} is below. The seats swap.`, tone: "good" as const }
       : solving ? { title: "The code is right.", note: "The switch room wakes.", tone: "good" as const }
-        : { title: `${seatName[actor]} ${room === "code" ? "types the code" : "throws the levers"}`, note: view === actor ? "This is their screen." : `This is ${seatName[view]}'s screen. Read your half aloud, then switch.` };
+        : { title: `${seatName[actor]} ${room === "code" ? "types the code" : "throws the levers"}`, note: view === actor ? "This is their screen." : `This is ${seatName[view]}'s screen. Work out the answer from the ledger, then switch.` };
 
   let stage;
   if (done) {
@@ -149,7 +150,7 @@ export function LanternPractice() {
     stage = (
       <>
         {room === "code" ? (
-          <CodeEntry clue={clue} seat={view} actor={actor} split word={solving ? moment.word : word} blink={blink} locked={solving} flare={solving}
+          <CodeEntry clue={clue} seat={view} actor={actor} split word={solving ? moment.word : word} blink={blink} locked={solving} flare={solving} hintLevel={hintLevel}
             onChange={(next) => { setWord(next); setBlink(false); }} />
         ) : (
           <SwitchEntry clue={clue} count={SWITCHES[floor - 1]!} seat={view} codeActor={codeActor} actor={actor} split chosen={chosen} blink={blink}
@@ -162,8 +163,8 @@ export function LanternPractice() {
             <span>In a run, that miss is recorded. Change it and try again.</span>
           </p>
         )}
-        {hintLevel > 0 && <p className="hint-line" role="status">Hint: {hintSentence(room, hintLevel, clue.word, clue.order)}</p>}
-        {view !== actor && <p className="half-note">{seatName[actor]} makes this move. Switch to their screen when you've read your half.</p>}
+        {hintLevel > 0 && <p className="hint-line" role="status">Hint: {floorHint(clue, room, hintLevel)}</p>}
+        {view !== actor && <p className="half-note">{seatName[actor]} makes this move. Switch to their screen when you've worked out the answer.</p>}
         {view === actor && !solving && (
           <div className="lantern-stage-actions">
             <button className="flame-button" type="button"

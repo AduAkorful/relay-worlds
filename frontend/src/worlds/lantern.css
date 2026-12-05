@@ -55,6 +55,34 @@
 .ledger-dots { align-self: end; margin-bottom: 11px; border-bottom: 2px dotted rgb(60 45 25 / .4); }
 .ledger-rows b { font: 400 28px/1 var(--font-display); color: var(--paper-ink); min-width: 1ch; text-align: center; }
 
+/* The lamps room's ledger: rules, tonight's signals to strike out, and the keeper's notes. */
+.signal-ledger, .keeper-orders { max-width: 520px; gap: 8px; }
+.ledger-rules { margin: 0; padding: 0 0 6px; list-style: none; display: grid; gap: 2px; font: 400 13px/1.4 var(--font-ui); color: #5a4630; border-bottom: 1px solid var(--paper-rule); }
+.ledger-rules li::before { content: "· "; color: var(--paper-margin); }
+.ledger-rules-line { margin: 0; padding-bottom: 6px; font: 400 13px/1.45 var(--font-ui); color: #5a4630; border-bottom: 1px solid var(--paper-rule); }
+.ledger-sub { margin-top: 4px; font: 600 11px/1 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: #7a5a2c; }
+.ledger-signals { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--chars, 5) * .7em + 22px), 1fr)); gap: 6px 8px; font-size: 22px; }
+.ledger-signals li { display: grid; }
+.ledger-signal { position: relative; padding: 6px 8px; border: 1px solid rgb(80 60 30 / .35); border-radius: 4px; background: rgb(255 250 235 / .6);
+  font: 400 1em/1 var(--font-display); letter-spacing: .06em; color: var(--paper-ink); cursor: pointer; }
+.ledger-signal:hover:not(:disabled) { background: rgb(255 250 235 / .95); }
+.ledger-signal:focus-visible, .ledger-order:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+.ledger-signal.is-struck { color: rgb(42 32 22 / .4); background: transparent; }
+.ledger-signal.is-struck::after { content: ""; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; background: var(--paper-margin); transform: rotate(-4deg); }
+.ledger-signal.is-hinted { cursor: default; border-style: dashed; }
+.ledger-notes, .ledger-orders { margin: 0; padding: 0; list-style: none; display: grid; }
+.ledger-notes li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 8px; align-items: center; min-height: 34px; padding: 4px 0; border-bottom: 1px solid var(--paper-rule); font: 400 16px/1.35 var(--font-ui); color: var(--paper-ink); }
+.note-swatches { display: flex; gap: 4px; }
+.note-swatches i { width: 15px; height: 15px; border-radius: 50%; background: var(--glass); box-shadow: 0 0 0 1.5px rgb(40 28 14 / .7); }
+.ledger-order { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: center; width: 100%; min-height: 38px; padding: 6px 0; border: 0; border-bottom: 1px solid var(--paper-rule); background: none;
+  text-align: left; font: 400 16px/1.35 var(--font-ui); color: var(--paper-ink); cursor: pointer; }
+.ledger-tick { width: 18px; height: 18px; border-radius: 3px; border: 1.5px solid rgb(60 45 25 / .55); background: rgb(255 250 235 / .5); }
+.ledger-order.is-ticked { color: rgb(42 32 22 / .5); }
+.ledger-tick { position: relative; }
+.ledger-order.is-ticked .ledger-tick::after { content: ""; position: absolute; left: 5px; top: 1px; width: 5px; height: 10px; border: solid #b23628; border-width: 0 2.4px 2.4px 0; transform: rotate(40deg); }
+.ledger-hint { font: 400 12px/1.3 var(--font-ui); color: #7a6448; }
+
+/* A dark lamp: sooty glass, named "dark" under it. */
 .lantern-pane.is-dark .lantern-sheen { stroke: rgb(255 255 255 / .08); }
 .lantern-pane.is-dark .lantern-index { fill: rgb(255 255 255 / .35); }
 .lantern-label.is-dark { font-style: italic; opacity: .75; }
@@ -93,6 +121,15 @@
 .lever-bank.is-missed .lever.is-on .lever-lamp { animation: bulb-blink .9s ease-in-out 1; }
 .lever-bank.is-missed .lever.is-on .lever-arm { animation: lever-slip .5s ease-in-out 1; }
 @keyframes lever-slip { 40% { transform: rotate(300deg); } }
+/* Puzzle levers: an enamel roundel and a knob in the lever's colour, its name and etching under it. */
+.lever-bank.has-enamel .lever-plate { height: 150px; }
+.lever-bank.has-enamel .lever-slot { bottom: auto; height: 74px; }
+.lever-bank.has-enamel .lever-plate::after { bottom: 44px; }
+.lever-bank.has-enamel .lever-knob { background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 55%, white), var(--c) 45%, color-mix(in srgb, var(--c) 55%, black)); }
+.lever-enamel { position: absolute; left: 50%; bottom: 7px; width: 32px; height: 32px; margin-left: -16px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 38% 32%, color-mix(in srgb, var(--c) 60%, white), var(--c) 55%, color-mix(in srgb, var(--c) 70%, black)); box-shadow: 0 0 0 2px var(--brass-lo), 0 0 0 3px var(--brass-hi), inset 0 2px 3px rgb(0 0 0 / .35); }
+.lever-enamel svg { width: 22px; height: 22px; }
+.lever-name { min-height: 2.5em; font: 400 13px/1.25 var(--font-ui); color: #d9c9a8; text-align: center; }
 .lever-bank.is-locked .lever.is-on .lever-lamp { background: radial-gradient(circle at 40% 35%, #f3fff8, var(--sealed)); box-shadow: 0 0 0 1.5px #3a2a18, 0 0 14px var(--sealed); }
 
 /* The panel: the descent, tries as flames, hints. */
@@ -131,6 +168,14 @@
   .lever-plate { width: 48px; height: 96px; }
   .lever-pivot, .lever-arm { top: 50px; }
   .lever-arm { height: 32px; }
+  .lever-bank.has-enamel .lever-plate { width: 100%; max-width: 48px; height: 140px; }
+  .lever-bank.has-enamel .lever-slot { height: 64px; }
+  .lever-enamel { width: 28px; height: 28px; margin-left: -14px; }
+  .lever-enamel svg { width: 19px; height: 19px; }
+  .lever-name { font-size: 12px; }
+  .ledger-signals { font-size: 17px; }
+  .ledger-signal { padding: 5px 6px; }
+  .ledger-notes li, .ledger-order { font-size: 15px; }
   .ledger { padding: 12px 14px 12px 34px; }
   .ledger-rows.is-two { grid-template-columns: minmax(0, 1fr); }
   .order-lamp i { width: 42px; height: 42px; }
