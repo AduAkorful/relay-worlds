@@ -82,7 +82,7 @@ describe("the hillside scene", () => {
     const markup = sceneMarkup({ ...base, hillside: planted, layout: layoutHillside(planted, 1, "gentle", false), plantable: true });
     expect(markup.match(/data-mound="/g)).toHaveLength(18);
     expect(markup.match(/tabindex="0" role="button"/g)).toHaveLength(16);
-    expect(markup).toContain('aria-label="Apple, 3 apples, by the stream"');
+    expect(markup).toMatch(/aria-label="Mound 2, row \d+, column \d+, by the stream: apple, 3 apples\. /);
     expect(sceneMarkup({ ...base, hillside: planted, layout: layoutHillside(planted, 1, "gentle", false), plantable: false })).not.toContain('role="button"');
   });
 
@@ -111,7 +111,16 @@ describe("the hillside scene", () => {
   it("says when the harvest is in", () => {
     const done = withTrees(16, { 1: ["apple", 3] }, Array(8).fill("Fair weather. The hillside rested."));
     expect(sceneMarkup({ ...base, hillside: done, layout: layoutHillside(done, 1, "gentle", false), plantable: false })).toContain("The harvest is in");
-    expect(moundLabel(done, 0)).toBe("Empty mound");
+    expect(moundLabel(done, 0)).toMatch(/^Mound 1, row 1, column 1(, by [a-z ]+)?: empty\. (Footpaths to mounds? [\d, and]+|No footpaths)\.$/);
+  });
+
+  it("names each mound's place, what grows there and the mounds its paths reach", () => {
+    const planted = withTrees(2, { 1: ["apple", 3] }, ["Fair weather. The hillside rested."]);
+    const m = planted.mounds[1]!;
+    const label = moundLabel(planted, 1);
+    expect(label).toContain(`Mound 2, row ${Math.floor(m.slot / planted.cols) + 1}, column ${(m.slot % planted.cols) + 1}`);
+    expect(label).toContain("apple, 3 apples");
+    for (const j of m.paths) expect(label).toMatch(new RegExp(`\\b${j + 1}\\b`));
   });
 });
 

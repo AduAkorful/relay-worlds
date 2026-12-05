@@ -32,14 +32,25 @@ export type SceneState = {
 
 const f1 = (n: number) => n.toFixed(1);
 
-/** The aria label of a mound: what grows there and whether it is by the stream. */
+function listed(items: string[]): string {
+  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/**
+ * The aria label of a mound. A screen reader can't see the drawing, so it names the mound by number and
+ * lattice place (row 1 is the back), says what grows there, and lists the mounds its footpaths reach:
+ * those are the neighbours the rules count.
+ */
 export function moundLabel(hillside: Hillside, i: number): string {
   const m = hillside.mounds[i]!;
+  const place = `Mound ${i + 1}, row ${Math.floor(m.slot / hillside.cols) + 1}, column ${(m.slot % hillside.cols) + 1}`;
   const where = m.wet ? (m.dried ? ", by a dried stretch" : ", by the stream") : "";
-  if (m.tree === "") return `Empty mound${where}`;
-  if (m.tree === "hive") return `Hive, doubling its neighbours${where}`;
-  const unit = UNIT[m.tree][m.grown === 1 ? 0 : 1];
-  return `${TREE_NAME[m.tree]}, ${m.grown} ${unit}${m.frostbit ? ", frostbitten" : ""}${where}`;
+  const growing = m.tree === "" ? "empty"
+    : m.tree === "hive" ? "a hive, doubling its neighbours"
+      : `${TREE_NAME[m.tree].toLowerCase()}, ${m.grown} ${UNIT[m.tree][m.grown === 1 ? 0 : 1]}${m.frostbit ? ", frostbitten" : ""}`;
+  const paths = m.paths.length === 0 ? "No footpaths."
+    : `Footpaths to mound${m.paths.length === 1 ? "" : "s"} ${listed([...m.paths].sort((x, y) => x - y).map((j) => String(j + 1)))}.`;
+  return `${place}${where}: ${growing}. ${paths}`;
 }
 
 function basketBox(L: Layout): { bx: number; by: number } {
