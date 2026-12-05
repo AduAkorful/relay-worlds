@@ -80,7 +80,8 @@
 .ledger-order.is-ticked { color: rgb(42 32 22 / .5); }
 .ledger-tick { position: relative; }
 .ledger-order.is-ticked .ledger-tick::after { content: ""; position: absolute; left: 5px; top: 1px; width: 5px; height: 10px; border: solid #b23628; border-width: 0 2.4px 2.4px 0; transform: rotate(40deg); }
-.ledger-hint { font: 400 12px/1.3 var(--font-ui); color: #7a6448; }
+.ledger-hint { display: flex; flex-wrap: wrap; gap: 4px 12px; font: 400 12px/1.3 var(--font-ui); color: #7a6448; }
+.ledger-edition { margin-left: auto; font-family: var(--font-mono); letter-spacing: .04em; }
 
 /* A dark lamp: sooty glass, named "dark" under it. */
 .lantern-pane.is-dark .lantern-sheen { stroke: rgb(255 255 255 / .08); }

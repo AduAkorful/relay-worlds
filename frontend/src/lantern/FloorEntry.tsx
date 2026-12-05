@@ -4,7 +4,7 @@ import { swatchColor } from "../colors";
 import { ClueArt } from "../worlds/context";
 import { touch } from "../sound/sound";
 import { PALETTE } from "./generate";
-import { instructionText, noteText, struckBy, type Etching, type FloorClue, type LampsPuzzle, type Lever, type LeversPuzzle, type Note } from "./clue";
+import { CLUE_VERSION, instructionText, noteText, struckBy, type Etching, type FloorClue, type LampsPuzzle, type Lever, type LeversPuzzle, type Note } from "./clue";
 
 const ORDINAL = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th"];
 
@@ -54,6 +54,11 @@ export function CodeEntry({ clue, seat, actor, split, word, blink, onChange, loc
  * The ledger for the lamps room: the rules, tonight's possible signals and the keeper's notes.
  * A signal can be struck out by hand while working; a hint strikes some for good.
  */
+/** Both browsers draw the ledger, so partners on different builds can compare this if their halves disagree. */
+function Edition() {
+  return <span className="ledger-edition">Ledger edition {CLUE_VERSION}</span>;
+}
+
 export function SignalLedger({ puzzle, struck = [] }: { puzzle: LampsPuzzle; struck?: string[] }) {
   const [crossed, setCrossed] = useState<string[]>([]);
   return (
@@ -88,7 +93,7 @@ export function SignalLedger({ puzzle, struck = [] }: { puzzle: LampsPuzzle; str
           </li>
         ))}
       </ol>
-      <small className="ledger-hint">Tap a signal to strike it out.</small>
+      <small className="ledger-hint">Tap a signal to strike it out.<Edition /></small>
     </div>
   );
 }
@@ -165,7 +170,7 @@ export function KeeperInstructions({ puzzle }: { puzzle: LeversPuzzle }) {
           );
         })}
       </ol>
-      <small className="ledger-hint">Tap an instruction to tick it off.</small>
+      <small className="ledger-hint">Tap an instruction to tick it off.<Edition /></small>
     </div>
   );
 }
