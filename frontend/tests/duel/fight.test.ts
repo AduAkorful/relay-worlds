@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fightSound, playMove, type Beat, type FightPlan } from "../../src/duel/fight";
+import { fightSound, playMove, type Beat, type FightMode, type FightPlan } from "../../src/duel/fight";
 import type { PieceKind } from "../../src/duel/pieces";
 import { SCORE_EFFECTS } from "../../src/sound/manifest";
 
@@ -11,16 +11,18 @@ function element(): Record<string, unknown> {
     appendChild() {}, remove() {},
   };
   el.querySelector = () => element();
+  el.cloneNode = () => element();
   return el;
 }
 vi.stubGlobal("document", { createElement: () => element() });
+vi.stubGlobal("setTimeout", (fn: () => void) => { fn(); return 0; });
 const board = () => element() as unknown as HTMLElement;
 
 const capture = (attacker: PieceKind, victim: PieceKind): FightPlan => ({ from: 52, to: 36, attacker, victim: { kind: victim, at: 36 } });
 
-async function heard(plan: FightPlan, reduced = false) {
+async function heard(plan: FightPlan, mode: FightMode = "battle") {
   const names: string[] = [];
-  await playMove(board(), plan, reduced, (name) => names.push(name));
+  await playMove(board(), plan, mode, (name) => names.push(name));
   return names;
 }
 
@@ -42,7 +44,11 @@ describe("the sounds of a capture", () => {
   });
 
   it("keeps only the finishing blow with reduced motion", async () => {
-    expect(await heard(capture("q", "r"), true)).toEqual(["fight-finish-q"]);
+    expect(await heard(capture("q", "r"), "reduced")).toEqual(["fight-finish-q"]);
+  });
+
+  it("leaves quick moves to the page's own move and capture sounds", async () => {
+    expect(await heard(capture("r", "q"), "quick")).toEqual([]);
   });
 
   it("has a file for every sound a fight can name", () => {

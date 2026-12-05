@@ -68,8 +68,7 @@ function DuelPractice({ config, worldId }: { config: AppConfig; worldId: string 
   return (
     <>
       <DuelHall key={game} config={config} worldId={worldId} lobby="" progress={practiceProgress(worldId, "gentle", "duel", game)}
-        address="" nodeDown={false} onConnect={noop} onSheet={noop} guests={[]} practice={{ board, play }} />
-      {board.result && <p><button className="quiet-button" type="button" onClick={() => { setBoard(newGame()); setGame(game + 1); }}>Practise again</button></p>}
+        address="" nodeDown={false} onConnect={noop} onSheet={noop} guests={[]} practice={{ board, play, restart: () => { setBoard(newGame()); setGame(game + 1); } }} />
     </>
   );
 }

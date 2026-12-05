@@ -26,6 +26,21 @@ export function endingLine(board: Pick<DuelBoard, "result">): string {
   }
 }
 
+/** How a game ended, under a title that already names the winner. */
+export function howLine(board: Pick<DuelBoard, "result">): string {
+  switch (board.result?.how) {
+    case undefined: return "";
+    case "mate": return "By checkmate.";
+    case "time": return "On time.";
+    case "resign": return `${board.result.winner === "a" ? "Dusk" : "Dawn"} resigned.`;
+    case "agreed": return "By agreement.";
+    case "stalemate": return "Stalemate. The king to move has nowhere to go and is not in check.";
+    case "material": return "Neither side can mate.";
+    case "repetition": return "The same position came three times.";
+    case "fifty": return "Fifty moves without a capture or a pawn move.";
+  }
+}
+
 /** One line for a list of games: whose move it is, or how it ended. */
 export function stateLine(board: Pick<DuelBoard, "result" | "seat" | "clock">, seat: "a" | "b" | ""): string {
   if (board.result) return endingLine(board);
