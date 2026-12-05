@@ -68,7 +68,7 @@ describe("the hillside layout", () => {
 
 describe("the hillside scene", () => {
   const L = layoutHillside(h, 1, "gentle", false);
-  const base = { layout: L, picked: null, trial: null, pending: null, fresh: [], flash: null, focusSeason: null, reduced: true };
+  const base = { layout: L, picked: null, trial: null, pending: null, fresh: [], focusSeason: null, reduced: true };
 
   it("keeps the bees still under reduced motion", () => {
     const bees = withTrees(2, { 1: ["hive", 0], 2: ["apple", 6] }, ["Fair weather. The hillside rested."]);

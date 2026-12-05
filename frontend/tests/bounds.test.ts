@@ -35,7 +35,7 @@ describe("Orchard under reduced motion", () => {
   it("stops every animation the hillside scene uses", () => {
     const css = readFileSync(join(root, "worlds", "orchard.css"), "utf8");
     const reduce = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    for (const name of [".orchard-grow", ".orchard-flash", ".orchard-ripple", ".orchard-flake", ".orchard-ghost.is-pending", ".orchard-spot.can .orchard-ring"]) {
+    for (const name of [".orchard-grow", ".orchard-end", ".orchard-float", ".orchard-ripple", ".orchard-flake", ".orchard-ghost.is-pending", ".orchard-spot.can .orchard-ring"]) {
       expect(reduce, name).toContain(name);
     }
   });

@@ -7,6 +7,7 @@ import type { KeyboardEvent, MouseEvent } from "react";
 import type { AppConfig } from "../config";
 import type { GuestRoom } from "../chain/directory";
 import { parseHillside, type Hillside, type Tree, type Weather } from "../chain/orchard";
+import { endingOf, SeasonEndOverlay, type SeasonEnding } from "./SeasonEnd";
 import type { Progress } from "../chain/progress";
 import { orchardPaths } from "../chain/rooms";
 import { sendWithSession } from "../session/chain";
@@ -104,15 +105,17 @@ export function OrchardHillside({ config, worldId, lobby, progress, address, nod
   const [pending, setPending] = useState<{ mound: number; tree: Tree; turn: number } | null>(null);
   const [problem, setProblem] = useState("");
   const [focusSeason, setFocusSeason] = useState<number | null>(null);
-  // On a finished hillside, the season the replay is stepped to. A season pointed at in the almanac wins.
-  const [step, setStep] = useState<number | null>(null);
+  // An almanac season tapped to pin its patch on the ground; on a finished hillside, the season the replay is stepped to.
+  // A season pointed at in the almanac wins.
+  const [pin, setPin] = useState<number | null>(null);
   const [fresh, setFresh] = useState<number[]>([]);
-  const [flash, setFlash] = useState<Weather | null>(null);
+  // What the newest read changed, played over the hillside: the weather on its patch, each tree's change, the basket's count.
+  const [ending, setEnding] = useState<SeasonEnding | null>(null);
   const last = useRef<Hillside | null>(null);
-  // The weather flash clears on its own timer. Tying it to the effect's cleanup let a read that
-  // landed within the flash cancel the timer and leave the weather on screen.
-  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (flashTimer.current) clearTimeout(flashTimer.current); }, []);
+  // The ending clears on its own timer. Tying it to the effect's cleanup let a read that landed
+  // within it cancel the timer and leave the weather on screen.
+  const endTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (endTimer.current) clearTimeout(endTimer.current); }, []);
 
   // A new read: grow in the trees it adds, flash the weather it reports, and drop a pending tree it shows.
   useEffect(() => {
@@ -133,11 +136,11 @@ export function OrchardHillside({ config, worldId, lobby, progress, address, nod
     }
     if (!h.seat && prev.seat) cue("harvest");
     else if (!practice && seat && h.seat === seat && prev.seat !== seat) cue("turn");
-    if (h.reports.length > prev.reports.length) {
-      const struck = h.almanac[h.reports.length - 1]?.weather ?? null;
-      setFlash(struck);
-      if (flashTimer.current) clearTimeout(flashTimer.current);
-      flashTimer.current = setTimeout(() => { flashTimer.current = null; setFlash(null); }, 1900);
+    const next = endingOf(prev, h, Date.now());
+    if (next) {
+      setEnding(next);
+      if (endTimer.current) clearTimeout(endTimer.current);
+      endTimer.current = setTimeout(() => { endTimer.current = null; setEnding(null); }, next.weather && next.weather !== "fair" ? 3400 : 2600);
     }
   }, [h]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -165,8 +168,10 @@ export function OrchardHillside({ config, worldId, lobby, progress, address, nod
   const left = practice ? null : budgetLeft(progress, height);
   const done = stage !== "orchard";
   const seasons = hillside.reports.length;
+  const nowSeason = Math.min(7, Math.floor(hillside.turn / 2));
+  const shownSeason = focusSeason ?? pin;
   const markup = sceneMarkup({
-    hillside, layout: lay, plantable, picked: pickedOk, reduced, fresh, flash, focusSeason: focusSeason ?? (done ? step : null),
+    hillside, layout: lay, plantable, picked: pickedOk, reduced, fresh, focusSeason: shownSeason,
     trial: tree && pickedOk !== null && trialGrown ? { mound: pickedOk, tree, grown: trialGrown.map((v) => Math.max(0, v)) } : null,
     pending: pending ? { mound: pending.mound, tree: pending.tree } : null,
   });
@@ -354,22 +359,24 @@ export function OrchardHillside({ config, worldId, lobby, progress, address, nod
     <div className="orchard-stage">
       <div className="orchard-almanac" role="list" aria-label="The almanac">
         {hillside.almanac.map((w, k) => {
-          const now = stage === "orchard" && k === Math.min(7, Math.floor(hillside.turn / 2));
+          const now = stage === "orchard" && k === nowSeason;
           const past = k < hillside.reports.length;
+          // A finished hillside steps through the seasons it played; a live one pins any season's patch.
+          const pinnable = !done || past;
           return (
             <button
               key={k}
               type="button"
               role="listitem"
-              className={`orchard-season is-${w.weather}${now ? " is-now" : ""}${past ? " is-past" : ""}`}
+              className={`orchard-season is-${w.weather}${now ? " is-now" : ""}${past ? " is-past" : ""}${pin === k ? " is-pinned" : ""}`}
               aria-current={now ? "true" : undefined}
               aria-label={`Season ${k + 1}, ${YEAR[yearPart(k + 1)]}: ${WEATHER_NAME[w.weather]}${w.place ? ` at ${w.place}` : ""}${past ? ". " + hillside.reports[k] : ""}`}
               onMouseEnter={() => setFocusSeason(k)}
               onMouseLeave={() => setFocusSeason(null)}
               onFocus={() => setFocusSeason(k)}
               onBlur={() => setFocusSeason(null)}
-              onClick={done && past ? () => setStep(k) : undefined}
-              aria-pressed={done && past ? step === k : undefined}
+              onClick={pinnable ? () => setPin(pin === k ? null : k) : undefined}
+              aria-pressed={pinnable ? pin === k : undefined}
             >
               <WeatherIcon weather={w.weather} />
               <span className="orchard-season-n">{k + 1}</span>
@@ -382,22 +389,24 @@ export function OrchardHillside({ config, worldId, lobby, progress, address, nod
 
       {done && seasons > 0 && (
         <div className="orchard-replay" aria-label="Step through the seasons">
-          <button className="quiet-button" type="button" disabled={step === 0} onClick={() => setStep(step === null ? seasons - 1 : step - 1)}>‹ Earlier</button>
-          <p aria-live="polite">{step === null
+          <button className="quiet-button" type="button" disabled={pin === 0} onClick={() => setPin(pin === null || pin >= seasons ? seasons - 1 : pin - 1)}>‹ Earlier</button>
+          <p aria-live="polite">{pin === null || pin >= seasons
             ? <>The whole garden. Step through the seasons to see where each weather struck.</>
-            : <><b>Season {step + 1} · {YEAR[yearPart(step + 1)]}</b> {hillside.reports[step]}</>}</p>
-          <button className="quiet-button" type="button" disabled={step === seasons - 1} onClick={() => setStep(step === null ? 0 : step + 1)}>Later ›</button>
-          {step !== null && <button className="quiet-button" type="button" onClick={() => setStep(null)}>The whole garden</button>}
+            : <><b>Season {pin + 1} · {YEAR[yearPart(pin + 1)]}</b> {hillside.reports[pin]}</>}</p>
+          <button className="quiet-button" type="button" disabled={pin === seasons - 1} onClick={() => setPin(pin === null || pin >= seasons ? 0 : pin + 1)}>Later ›</button>
+          {pin !== null && <button className="quiet-button" type="button" onClick={() => setPin(null)}>The whole garden</button>}
         </div>
       )}
 
-      <div
-        ref={sceneBox}
-        className={`orchard-scene-box${portrait ? " is-portrait" : ""}${plantable && tree ? " is-planting" : ""}`}
-        onClick={(event: MouseEvent<HTMLDivElement>) => pickMound(event.target)}
-        onKeyDown={onSceneKey}
-        dangerouslySetInnerHTML={{ __html: markup }}
-      />
+      <div ref={sceneBox} className={`orchard-scene-box${portrait ? " is-portrait" : ""}${plantable && tree ? " is-planting" : ""}`}>
+        <div
+          className="orchard-scene"
+          onClick={(event: MouseEvent<HTMLDivElement>) => pickMound(event.target)}
+          onKeyDown={onSceneKey}
+          dangerouslySetInnerHTML={{ __html: markup }}
+        />
+        <SeasonEndOverlay hillside={hillside} layout={lay} ending={ending} strong={shownSeason ?? (done ? null : nowSeason)} reduced={reduced} />
+      </div>
       {docked && planting}
     </div>
   );

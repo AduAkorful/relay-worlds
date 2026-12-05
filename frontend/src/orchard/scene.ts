@@ -25,8 +25,6 @@ export type SceneState = {
   pending: { mound: number; tree: Tree } | null;
   /** Mounds whose tree arrived in this read, to grow in. */
   fresh: number[];
-  /** A season's weather that struck in this read, to flash over the hillside. */
-  flash: Weather | null;
   /** An almanac season (0-based) the viewer is pointing at, shown on the ground with this season and the next. */
   focusSeason: number | null;
   reduced: boolean;
@@ -42,6 +40,16 @@ export function moundLabel(hillside: Hillside, i: number): string {
   if (m.tree === "hive") return `Hive, doubling its neighbours${where}`;
   const unit = UNIT[m.tree][m.grown === 1 ? 0 : 1];
   return `${TREE_NAME[m.tree]}, ${m.grown} ${unit}${m.frostbit ? ", frostbitten" : ""}${where}`;
+}
+
+function basketBox(L: Layout): { bx: number; by: number } {
+  return { bx: L.view.w - (L.portrait ? 150 : 170), by: L.portrait ? 14 : 8 };
+}
+
+/** Where the basket's number goes. The overlay writes it, so it can count up without redrawing the scene. */
+export function basketAt(L: Layout): { x: number; y: number } {
+  const { bx, by } = basketBox(L);
+  return { x: bx + 75, y: by + 75 };
 }
 
 export function sceneMarkup(st: SceneState): string {
@@ -190,18 +198,17 @@ export function sceneMarkup(st: SceneState): string {
   for (let x = 10; x < v.w; x += 70) fx += `<rect x="${x}" y="${fy - 30}" width="7" height="34" rx="2" fill="#8a6a45"/>`;
   s += `<g opacity=".9"><path d="M0 ${fy - 24} H${v.w} M0 ${fy - 10} H${v.w}" stroke="#a3825a" stroke-width="5"/>${fx}</g>`;
   s += `<rect class="orchard-dusk" width="${v.w}" height="${v.h}" pointer-events="none"/>`;
-  if (st.flash && st.flash !== "fair") s += `<rect class="orchard-flash" width="${v.w}" height="${v.h}" fill="${{ frost: "#eef7ff", flood: "#2f7fb0", drought: "#e2b56c" }[st.flash]}" pointer-events="none"/>`;
   s += labels;
   const title = done ? "The harvest is in" : YEAR[year]!;
   const small = done ? "Two years on the hillside" : `Year ${h.season <= 4 ? 1 : 2} · season ${h.season} of 8`;
   const tx = L.portrait ? 24 : v.w * 0.17 + 16;
   s += `<g pointer-events="none"><text class="orchard-scenetext" x="${tx}" y="${L.portrait ? 48 : 46}" font-size="${L.portrait ? 34 : 36}" font-weight="800">${title}</text><text class="orchard-scenetext" x="${tx}" y="${L.portrait ? 76 : 72}" font-size="16" font-weight="500" style="stroke-width:4px">${small}</text></g>`;
-  const bx = v.w - (L.portrait ? 150 : 170), by = L.portrait ? 14 : 8;
+  const { bx, by } = basketBox(L);
   s += `<g transform="translate(${bx} ${by})" pointer-events="none"><g class="orchard-basket">`
     + `<path d="M8 40 H142 L130 84 Q128 92 120 92 H30 Q22 92 20 84 Z" fill="#b5864f"/><path d="M14 52 H136 M18 64 H132 M22 76 H128" stroke="#8a6234" stroke-width="3"/>`
     + `<path d="M30 40 Q75 -6 120 40" fill="none" stroke="#8a6234" stroke-width="5"/>`
     + `<circle cx="48" cy="38" r="9" fill="#d1362b"/><circle cx="66" cy="34" r="8" fill="#8e1c3a"/><circle cx="84" cy="37" r="9" fill="#d1362b"/><ellipse cx="102" cy="36" rx="6" ry="9" fill="#8a5a2b"/>`
-    + `<text x="75" y="75" text-anchor="middle" font-weight="800" font-size="28" fill="#fff8e8">${h.harvest}</text></g>`
+    + `</g>`
     + `<text class="orchard-scenetext" x="75" y="${L.portrait ? 112 : 110}" text-anchor="middle" font-size="15" style="stroke-width:4px">harvest</text></g>`;
   return `<svg viewBox="0 0 ${v.w} ${v.h}" role="group" aria-label="The hillside orchard, season ${h.season} of 8">${s}</svg>`;
 }
