@@ -10,16 +10,63 @@ A guest room reads each result from the world's record. The React app reads the 
 
 The music and sound effects are original. They are synthesized in code (a trap theme song, war drums, bowed strings, brass, fiddle, hurdy-gurdy, lute, bells and the sounds of a fight), with no samples or stock audio, by [`frontend/sound-src/score.mjs`](frontend/sound-src/score.mjs).
 
+## Try it
+
+The app is live at **[relay-worlds.vercel.app](https://relay-worlds.vercel.app)**, on the Onyx testnet.
+
+- **No wallet:** practise any world on one screen, playing both seats: [Lantern](https://relay-worlds.vercel.app/w/lantern/practice), [Orchard](https://relay-worlds.vercel.app/w/orchard/practice) or [the Duel](https://relay-worlds.vercel.app/w/duel/practice). Nothing is signed or sent.
+- **A finished game:** [Duel run 3](https://relay-worlds.vercel.app/w/duel/run/3), won by checkmate on Onyx. Step through its moves, or read the same run on gnoweb: [the Run Hub's page](https://onyx.testnets.gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/duel/hub/v1:3).
+- **With a friend:** each of you installs [Adena](https://adena.app/) and adds Onyx (`onyx-1`) with testnet GNOT. One of you opens a world, starts a run and shares the invitation link or QR code; the other takes the seat.
+
 ## Status
 
 | | |
 | --- | --- |
 | Network | Onyx testnet (`onyx-1`) |
-| Player app | Pending public hosting |
-| Realms | The release bundle for Lantern, the Duel and Orchard is in [`deploy/onyx/`](deploy/onyx) and is not uploaded. The earlier Lobby and Signal Room uploads are unused. |
+| Player app | [relay-worlds.vercel.app](https://relay-worlds.vercel.app), deployed from `main` |
+| Realms | Lantern, the Duel and Orchard are uploaded from [`deploy/onyx/`](deploy/onyx) by `scripts/upload-onyx` and listed in [the directory](https://onyx.testnets.gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/directory/v1). The earlier Lobby and Signal Room uploads are unused. |
+| Publishers | Core realms `g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m`, reference guest rooms `g1rvwn6saqxy4fdpmuhxyvugwvlcjzxhh2cw9zuz` |
 | Demo video | Pending |
 
-Each world has been played locally with signed transactions on `gnodev` by `scripts/play-lantern`, `scripts/play-duel` and `scripts/play-orchard`. Nothing is deployed to Onyx yet.
+Each world is also played locally with signed transactions on `gnodev` by `scripts/play-lantern`, `scripts/play-duel` and `scripts/play-orchard`.
+
+| World | Lobby on gnoweb |
+| --- | --- |
+| Lantern | [lantern/lobby/v1](https://onyx.testnets.gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/lantern/lobby/v1) |
+| Orchard | [orchard/lobby/v1](https://onyx.testnets.gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/orchard/lobby/v1) |
+| The Duel | [duel/lobby/v1](https://onyx.testnets.gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/duel/lobby/v1) |
+
+## How it fits together
+
+Every world is its own set of realms built from the same template. The app keeps no game state: it reads the realms and asks Adena to sign.
+
+```mermaid
+flowchart LR
+  app["React app<br/>(reads with vm/qeval_json,<br/>signs with Adena)"]
+  dir["Directory"]
+  names["Player names"]
+  subgraph world["Each world"]
+    lobby["Lobby<br/>runs and seats"]
+    rooms["Floor rooms<br/>Lantern rooms, hillside or hall"]
+    door["Door (vault)"]
+    record["Record<br/>results and boards"]
+    hub["Run Hub<br/>progress and replays"]
+  end
+  guest["Guest rooms<br/>(any publisher)"]
+  app --> dir
+  app --> lobby
+  app --> rooms
+  app --> hub
+  dir -->|lists| lobby
+  lobby --> names
+  rooms -->|reads seats| lobby
+  door -->|checks floors| rooms
+  door -->|writes the result| record
+  hub -->|reads| lobby
+  hub -->|reads| rooms
+  guest -->|reads wins| record
+  guest -->|registers in| dir
+```
 
 ## How to play
 

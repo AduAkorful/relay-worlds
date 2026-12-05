@@ -1,6 +1,6 @@
 # Deploying Relay Worlds
 
-This guide covers the release bundle and adding a world. Nothing in it is uploaded. For unit tests, see [testing.md](testing.md).
+This guide covers the release bundle and adding a world. The bundle in `deploy/onyx/` is uploaded to Onyx (`onyx-1`), and the live app at https://relay-worlds.vercel.app reads it. For unit tests, see [testing.md](testing.md).
 
 ## Prepare the bundle
 
@@ -53,7 +53,7 @@ record.IsMember(lobby, runID, cur.Previous().Address())
 
 ## Player app
 
-The app reads `VITE_RPC_URL`, `VITE_CHAIN_ID`, `VITE_GNOWEB_URL`, and `VITE_DIRECTORY_PATH`. There are no defaults. `VITE_TX_URL_TEMPLATE` is optional and must be an absolute http(s) URL containing `{hash}`. World paths come from `Worlds()`. Use a new world slug for a replacement deployment. Retirement hides creation in the app and leaves direct realm calls available. Guest discovery uses `GuestRoomsPage(world, offset, limit)`. Copy `frontend/.env.example`, or `frontend/.env.onyx.example` once this bundle is active on Onyx. The directory path in that example is `gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/directory/v1`.
+The app reads `VITE_RPC_URL`, `VITE_CHAIN_ID`, `VITE_GNOWEB_URL`, and `VITE_DIRECTORY_PATH`. There are no defaults. `VITE_TX_URL_TEMPLATE` is optional and must be an absolute http(s) URL containing `{hash}`. World paths come from `Worlds()`. Use a new world slug for a replacement deployment. Retirement hides creation in the app and leaves direct realm calls available. Guest discovery uses `GuestRoomsPage(world, offset, limit)`. Copy `frontend/.env.example` for a local chain, or `frontend/.env.onyx.example` for Onyx. The directory path in that example is `gno.land/r/g1k2wudgz52w4j5admxsqtsj6ke73h9sz3f6rt7m/relay_worlds/directory/v1`.
 
 Status is the JSON-RPC method `status`. Reads are `abci_query` with path `vm/qeval_json`.
 
