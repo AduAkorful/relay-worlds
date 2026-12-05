@@ -1,4 +1,4 @@
-// Sound for the player app (plan 32): the score each page asks for, stingers in the world's key, and effects.
+// Sound for the player app: the score each page asks for, stingers in the world's key, and effects.
 // Nothing loads and nothing plays until the player turns sound on; the browser then starts audio on their next tap.
 // Every sound has a plain synthesized beep behind it, used when its file did not load.
 import { useEffect, useRef, useSyncExternalStore } from "react";

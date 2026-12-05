@@ -1,4 +1,4 @@
-// The score's player (plan 32 §5): one style's looping stems started together on one clock, their levels and a
+// The score's player: one style's looping stems started together on one clock, their levels and a
 // low-pass "wall" following the run's state. State changes land on the next bar line, stingers on the next eighth
 // note, and a refusal ducks the music for one bar. Only the current style's files are held; a new style replaces them.
 import { SCORE_STYLES, type StyleSpec } from "./manifest";

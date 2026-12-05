@@ -1,4 +1,4 @@
-// Which music a page plays, and in which state (plan 32 §3). The score only reflects what the chain already shows.
+// Which music a page plays, and in which state. The score only reflects what the chain already shows.
 import type { Progress } from "../chain/progress";
 
 export type ScoreStyle = "hub" | "lantern" | "duel" | "orchard";

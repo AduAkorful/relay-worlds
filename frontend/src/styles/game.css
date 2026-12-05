@@ -1,4 +1,4 @@
-/* ---------- The game frame (plan 34 D3) ----------
+/* ---------- The game frame ----------
    Every world's game screen: a stage with a player bar above and below it, and a side panel.
    The Duel's board, Lantern's lantern and Orchard's hillside fill the stage; the rest is shared. */
 .game-frame { display: grid; gap: 16px; container: game / inline-size; }

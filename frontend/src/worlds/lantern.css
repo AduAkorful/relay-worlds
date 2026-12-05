@@ -1,4 +1,4 @@
-/* ---------- The Lantern Relay's floor (plan 34) ----------
+/* ---------- The Lantern Relay's floor ----------
    The lantern, the ledger and the levers are objects, so they keep their colours by day and by
    night, like the Duel's board. */
 :root { --lantern-iron: #221c17; --lantern-iron-hi: #5b4a38; --brass: #b8914f; --brass-hi: #ecd29a; --brass-lo: #6f5226; --paper: #efe3c6; --paper-ink: #2a2016; --paper-rule: rgb(70 90 120 / .22); --paper-margin: rgb(178 54 40 / .55); --amber: #ff9f43; --amber-hot: #ffd08a; --amber-glow: rgb(255 159 67 / .45); }

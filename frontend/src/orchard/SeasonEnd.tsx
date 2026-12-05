@@ -1,4 +1,4 @@
-// What sits over the hillside drawing (plan 34 O3, O4): the names of this year's weather places,
+// What sits over the hillside drawing: the names of this year's weather places,
 // the basket's number, and what one chain read changed. The weather plays over its own patch,
 // each tree's change floats up, and the basket counts to the new harvest. React draws it, so a
 // place name from the chain is escaped, and the scene's markup is not replaced while it plays.

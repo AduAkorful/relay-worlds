@@ -1,4 +1,4 @@
-// The Relay Worlds score (plan 32): every world's looping layers, the main page's opening, the stingers in each
+// The Relay Worlds score: every world's looping layers, the main page's opening, the stingers in each
 // world's key, the fight sounds and the shared sound effects. Everything is synthesized from a seeded random source.
 //
 //   node sound-src/score.mjs            renders everything into public/audio/score and writes src/sound/manifest.ts

@@ -1,4 +1,4 @@
-// Lantern's room sounds (plan 34 L5): the flint and the catch when a code is right, a lever's clunk, the light
+// Lantern's room sounds: the flint and the catch when a code is right, a lever's clunk, the light
 // guttering on a miss, the levers slipping back, and the heavier door when a floor is cleared. Synthesized like
 // the rest. Each sound's beats sit on the frames of its animation in src/worlds/lantern.css, noted beside them.
 import { SR, TAU, hz, noise, rand, filter } from "./dsp.mjs";

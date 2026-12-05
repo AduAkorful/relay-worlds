@@ -1,4 +1,4 @@
-// Orchard's rules in words, at the point of choice (plan 34 O1): what each seed does, and why a
+// Orchard's rules in words, at the point of choice: what each seed does, and why a
 // planting grows what the rules port says it will. Arithmetic on the read; the next read counts.
 import type { Hillside, Tree } from "../chain/orchard";
 import { byStream, yields, type Preview } from "./rules";

@@ -1,4 +1,4 @@
-// The score's mix table (plan 32 §3): for each style, which layers play in each state and how open the room is.
+// The score's mix table: for each style, which layers play in each state and how open the room is.
 // `wall` is a low-pass cutoff in Hz; a low wall is music heard through a door. Changes land on the next bar.
 
 export type StateMix = { gains: Record<string, number>; wall: number };
