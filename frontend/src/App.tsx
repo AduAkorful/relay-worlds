@@ -6,6 +6,7 @@ import { ChainMismatchPage, MisconfiguredPage, NotFoundPage } from "./pages/Edge
 import { HubPage } from "./pages/HubPage";
 import { WorldPage } from "./pages/WorldPage";
 import { NamesProvider } from "./ui/PlayerName";
+import { ConfigProvider } from "./configContext";
 import { watchHeldScroll } from "./ui/holdScroll";
 
 // The hub and world pages load with the app. The game screens, practice, replay, My runs and How to play load
@@ -42,11 +43,13 @@ export function App() {
 
   if (!config || missing.length > 0) return <MisconfiguredPage missing={missing} />;
   return (
-    <NamesProvider config={config}>
-      <Suspense fallback={null}>
-        <Routed config={config} path={path} />
-      </Suspense>
-    </NamesProvider>
+    <ConfigProvider value={config}>
+      <NamesProvider config={config}>
+        <Suspense fallback={null}>
+          <Routed config={config} path={path} />
+        </Suspense>
+      </NamesProvider>
+    </ConfigProvider>
   );
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { InviteBell } from "./InviteBell";
 import type { ReactNode } from "react";
 import { SoundButton, SoundSettingsButton } from "./SoundPanel";
 import { Baton, useWorld } from "../worlds/context";
@@ -65,6 +66,7 @@ export function TopBar({ seat, runId, inWorld = false, showBaton = true, childre
         {children}
         <SoundButton />
         <SoundSettingsButton />
+        <InviteBell address={wallet.kind === "connected" ? wallet.address : ""} />
         <WalletChip seat={seat} wallet={wallet} onConnect={onConnect} onDisconnect={onDisconnect} />
       </div>
     </header>

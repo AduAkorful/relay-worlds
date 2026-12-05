@@ -618,3 +618,20 @@ abbr.mono { text-decoration: none; cursor: help; }
   .sound-wrap { position: static; }
   .sound-panel { left: 12px; right: 12px; top: calc(100% + 8px); width: auto; }
 }
+
+/* ---------- Pending invitations (top bar) ---------- */
+.invite-wrap { position: relative; }
+.invite-bell { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 999px; border: 1px solid var(--frame-dim); background: color-mix(in srgb, var(--frame) 12%, transparent); color: var(--frame); cursor: pointer; font: 600 12px/1 var(--font-mono); }
+.invite-bell:hover { background: color-mix(in srgb, var(--frame) 20%, transparent); }
+.invite-count { min-width: 16px; padding: 2px 4px; border-radius: 999px; background: var(--frame); color: var(--surface); text-align: center; }
+.invite-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 25; width: min(340px, calc(100vw - 24px)); display: grid; gap: 10px; padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); }
+.invite-menu ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.invite-menu a { display: grid; gap: 3px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); color: inherit; text-decoration: none; }
+.invite-menu a:hover, .invite-menu a:focus-visible { border-color: var(--frame-dim); background: color-mix(in srgb, var(--frame) 8%, transparent); }
+.invite-menu small { color: var(--muted, inherit); opacity: .75; font-size: 12px; }
+.invite-toast { position: fixed; right: 20px; bottom: 20px; z-index: 40; width: min(380px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 16px 18px; border-radius: 16px; border: 1px solid var(--frame-dim); background: var(--surface); box-shadow: 0 22px 60px rgba(0, 0, 0, .45); animation: invite-in 320ms cubic-bezier(.2, .8, .2, 1) both; }
+.invite-toast p { margin: 0; }
+.invite-toast-kicker { font: 600 10px/1 var(--font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--frame); }
+.invite-toast-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+@keyframes invite-in { from { opacity: 0; transform: translateY(14px); } }
+@media (prefers-reduced-motion: reduce) { .invite-toast { animation: none; } }
