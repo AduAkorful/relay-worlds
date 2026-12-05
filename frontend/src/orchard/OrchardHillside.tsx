@@ -13,10 +13,13 @@ import { sendWithSession } from "../session/chain";
 import { orchardScope } from "../session/scope";
 import { useSession } from "../session/useSession";
 import { ReadySession } from "../ui/ReadySession";
+import { Chronicle, GameFrame, GameStatus, PlayerBar } from "../ui/GameFrame";
+import { PlayerName } from "../ui/PlayerName";
 import { realmLink, transactionLink } from "../gno";
 import { useEnteredGuests } from "../chain/catalog";
 import { layoutHillside } from "./layout";
-import { preview, yields, type Preview } from "./rules";
+import { preview, yields } from "./rules";
+import { previewLines, TREE_RULE } from "./explain";
 import { sceneMarkup, TREE_NAME, WEATHER_NAME, YEAR } from "./scene";
 import { TreeFigure, yearPart } from "./trees";
 import type { TxSheet } from "../ui/SigningSheet";
@@ -45,26 +48,6 @@ type Props = {
   practice?: { hillside: Hillside; plant: (packet: number, mound: number) => string };
 };
 
-const UNIT: Record<Tree, [string, string]> = { apple: ["apple", "apples"], cherry: ["cherry", "cherries"], pine: ["cone", "cones"], hive: ["", ""] };
-
-/** What a tree yields, in words: "3 apples", or for a hive what it does instead. */
-export function yieldWords(tree: Tree, n: number): string {
-  if (tree === "hive") return "nothing itself";
-  return `${n} ${UNIT[tree][n === 1 ? 0 : 1]}`;
-}
-
-/** The preview in sentences, for the panel and the confirm sheet. Arithmetic on the read; the next read counts. */
-export function previewLines(h: Hillside, tree: Tree, p: Preview): string[] {
-  const lines = [`${TREE_NAME[tree]} here grows ${yieldWords(tree, p.grows)}.`];
-  for (const n of p.neighbours) {
-    const kind = h.mounds[n.mound]!.tree as Tree;
-    lines.push(`The ${TREE_NAME[kind].toLowerCase()} next to it ${n.change > 0 ? "gains" : "loses"} ${Math.abs(n.change)}.`);
-  }
-  lines.push(`Harvest ${p.before} → ${p.planted}.`);
-  if (p.weather) lines.push(`Then this season's weather: ${p.weather.report} Harvest ${p.weather.harvest}.`);
-  return lines;
-}
-
 /** Blocks left in the hillside's budget, from the run's budget and the newest block height. */
 export function budgetLeft(progress: Progress, height: string): number | null {
   const { start, length } = progress.budget;
@@ -72,18 +55,19 @@ export function budgetLeft(progress: Progress, height: string): number | null {
   return start + length - Number(height);
 }
 
-function usePortrait(ref: React.RefObject<HTMLDivElement | null>): boolean {
-  const [portrait, setPortrait] = useState(false);
+/** True while the element is narrower than `below` pixels. */
+function useNarrow(ref: React.RefObject<HTMLDivElement | null>, below: number): boolean {
+  const [narrow, setNarrow] = useState(false);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const check = () => setPortrait(el.clientWidth > 0 && el.clientWidth < 640);
+    const check = () => setNarrow(el.clientWidth > 0 && el.clientWidth < below);
     check();
     const observer = new ResizeObserver(check);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [ref]);
-  return portrait;
+  }, [ref, below]);
+  return narrow;
 }
 
 export function OrchardHillside({ config, worldId, lobby, progress, address, nodeDown, height, onConnect, onSheet, guests, needsResult = false, practice }: Props) {
@@ -101,7 +85,11 @@ export function OrchardHillside({ config, worldId, lobby, progress, address, nod
   // In practice the screen plays whichever seat plants next.
   const seat: "a" | "b" | "" = practice ? practice.hillside.seat || "a" : !address ? "" : address === progress.seats.a ? "a" : address === progress.seats.b ? "b" : "";
   const sceneBox = useRef<HTMLDivElement>(null);
-  const portrait = usePortrait(sceneBox);
+  // The tall drawing is for phones; beside a panel and the rail the stage keeps the wide one.
+  const portrait = useNarrow(sceneBox, 500);
+  // Below this the frame puts its panel under the hillside, so the planting box docks under the scene instead.
+  const frameBox = useRef<HTMLDivElement>(null);
+  const docked = useNarrow(frameBox, 821);
   // The drawing depends only on the lattice, which never changes during a run, so a new read keeps it.
   const lattice = h ? `${h.cols}x${h.rows}|${h.stream.join("")}|${h.mounds.map((m) => `${m.slot}.${m.nudge}`).join(",")}` : "";
   const layout = useMemo(() => (h ? layoutHillside(h, Number(run), progress.tier, portrait) : null), [lattice, run, progress.tier, portrait]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -121,6 +109,10 @@ export function OrchardHillside({ config, worldId, lobby, progress, address, nod
   const [fresh, setFresh] = useState<number[]>([]);
   const [flash, setFlash] = useState<Weather | null>(null);
   const last = useRef<Hillside | null>(null);
+  // The weather flash clears on its own timer. Tying it to the effect's cleanup let a read that
+  // landed within the flash cancel the timer and leave the weather on screen.
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (flashTimer.current) clearTimeout(flashTimer.current); }, []);
 
   // A new read: grow in the trees it adds, flash the weather it reports, and drop a pending tree it shows.
   useEffect(() => {
@@ -144,8 +136,8 @@ export function OrchardHillside({ config, worldId, lobby, progress, address, nod
     if (h.reports.length > prev.reports.length) {
       const struck = h.almanac[h.reports.length - 1]?.weather ?? null;
       setFlash(struck);
-      const timer = setTimeout(() => setFlash(null), 1900);
-      return () => clearTimeout(timer);
+      if (flashTimer.current) clearTimeout(flashTimer.current);
+      flashTimer.current = setTimeout(() => { flashTimer.current = null; setFlash(null); }, 1900);
     }
   }, [h]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -287,19 +279,79 @@ export function OrchardHillside({ config, worldId, lobby, progress, address, nod
     onSheet({ stage: "confirm", title, facts, busy: false, fallback, onSign: () => { void send(); } });
   }
 
-  const planter = hillside.seat === "a" ? "Player A" : hillside.seat === "b" ? "Player B" : "";
+  const seatName = { a: "Player A", b: "Player B" } as const;
+  const planter = hillside.seat ? seatName[hillside.seat] : "";
+  const viewer: "a" | "b" = seat || "a";
   const status = practice && hillside.seat !== ""
-    ? `${planter} plants now. ${planter}'s pouch is below.`
+    ? { title: `${planter} plants now.`, note: `${planter}'s pouch is in the planting box.` }
     : stage === "ended"
-    ? `The block budget ran out before the harvest. ${hillside.harvest} in the basket.`
+    ? { title: "The block budget ran out.", note: `The harvest stopped at ${hillside.harvest}.`, tone: "over" as const }
     : hillside.seat === ""
-      ? `The harvest is in: ${hillside.harvest}.`
+      ? { title: `The harvest is in: ${hillside.harvest}.`, tone: "good" as const }
       : myTurn
-        ? pending ? "Your tree is on its way to the chain." : "Your turn to plant."
-        : seat ? `${planter} plants now.` : `${planter} plants now. You're watching.`;
+        ? { title: pending ? "Your tree is on its way to the chain." : "Your turn to plant.", note: pending ? "It grows in when a read shows it." : "Choose a seed packet, then an empty mound." }
+        : { title: `${planter} plants now.`, note: seat ? "Your pouch waits for your turn." : "You're watching." };
+  const budgetNote = left !== null && stage === "orchard" ? (left > 0 ? `${left} blocks left in the budget.` : "The block budget has passed.") : "";
 
-  return (
-    <div className="orchard-hill">
+  function bar(side: "a" | "b") {
+    const turn = stage === "orchard" && hillside.seat === side;
+    const name = practice ? seatName[side] : progress.seats[side] ? <PlayerName address={progress.seats[side]} /> : seatName[side];
+    return (
+      <PlayerBar
+        mark={<span className="orchard-seat">{side.toUpperCase()}</span>}
+        name={name}
+        role={practice ? (turn ? "Plants now" : stage === "orchard" ? "Plants after" : "") : <>{seatName[side]}{seat === side ? " · you" : ""}</>}
+        turn={turn}
+        you={seat === side && !practice}
+        held={stage === "orchard" ? (
+          <span className="orchard-held" aria-label={`${seatName[side]}'s pouch: ${hillside.hands[side].map((kind) => TREE_NAME[kind]).join(", ")}`}>
+            {hillside.hands[side].map((kind, i) => <TreeFigure key={`${i}-${kind}`} kind={kind} size={22} grown={kind === "hive" ? 0 : 2} />)}
+          </span>
+        ) : null}
+        end={turn ? <span className="game-tag">{seat === side ? "Your move" : "To plant"}</span> : null}
+      />
+    );
+  }
+
+  // The pouch, the preview and the Plant button: beside the hillside on a wide screen, docked under it on a narrow one.
+  const planting = seat && stage === "orchard" ? (
+    <section className={`orchard-planting${docked ? " is-docked" : ""}`} aria-label="Planting">
+      <div className="orchard-pouch" role="radiogroup" aria-label={practice ? `${planter}'s seed pouch` : "Your seed pouch"}>
+        {pouch.map((kind, i) => (
+          <button
+            key={`${i}-${kind}`}
+            type="button"
+            role="radio"
+            aria-checked={packet === i}
+            className={`orchard-packet${packet === i ? " is-chosen" : ""}`}
+            disabled={!myTurn || !!pending}
+            onClick={() => { setProblem(""); if (packet !== i) touch("page"); setPacket(packet === i ? null : i); }}
+          >
+            <TreeFigure kind={kind} size={34} grown={kind === "hive" ? 0 : 2} />
+            <span className="orchard-packet-name">{TREE_NAME[kind]}</span>
+            <small className="orchard-packet-rule">{TREE_RULE[kind]}</small>
+          </button>
+        ))}
+      </div>
+      {myTurn && !pending && (
+        <div className="orchard-preview" aria-live="polite">
+          {!tree && <p className="half-note">Choose a seed packet, then an empty mound.</p>}
+          {tree && pickedOk === null && <p className="half-note"><b>{TREE_NAME[tree]}:</b> {TREE_RULE[tree].toLowerCase()} Now choose an empty mound for it.</p>}
+          {tree && pickedOk !== null && look && (
+            <>
+              <ul>{previewLines(hillside, tree, pickedOk, look).map((line, i) => <li key={i}>{line}</li>)}</ul>
+              <button className="flame-button" type="button" disabled={nodeDown} onClick={plant}>Plant the {TREE_NAME[tree].toLowerCase()}</button>
+              {!practice && <p className="fallback-note">Or plant on <a href={transactionLink(config, pathsOk.hillside, "Plant", { runID: run, packet: String(packet), mound: String(pickedOk) })}>gnoweb</a>.</p>}
+            </>
+          )}
+        </div>
+      )}
+      {problem && <p className="field-error" role="alert">{problem}</p>}
+    </section>
+  ) : null;
+
+  const stageView = (
+    <div className="orchard-stage">
       <div className="orchard-almanac" role="list" aria-label="The almanac">
         {hillside.almanac.map((w, k) => {
           const now = stage === "orchard" && k === Math.min(7, Math.floor(hillside.turn / 2));
@@ -346,73 +398,62 @@ export function OrchardHillside({ config, worldId, lobby, progress, address, nod
         onKeyDown={onSceneKey}
         dangerouslySetInnerHTML={{ __html: markup }}
       />
+      {docked && planting}
+    </div>
+  );
 
-      <div className="orchard-bar">
-        {scope && seat && (stage === "orchard" || stage === "finale") && (
+  const season = Math.min(8, Math.floor(hillside.turn / 2) + 1);
+  return (
+    <div className="orchard-hill" ref={frameBox}>
+      <GameFrame
+        className="orchard-table"
+        before={scope && seat && (stage === "orchard" || stage === "finale") ? (
           <ReadySession config={config} scope={scope} session={keyed.session} nodeDown={nodeDown} onRegister={keyed.register} onForget={keyed.forget} onSheet={onSheet} onConnect={onConnect} />
-        )}
-        <p className="orchard-status" role="status">{status}{left !== null && stage === "orchard" ? left > 0 ? ` ${left} blocks left in the budget.` : " The block budget has passed." : ""}</p>
-        {seat && stage === "orchard" && (
-          <div className="orchard-pouch" role="radiogroup" aria-label={practice ? `${planter}'s seed pouch` : "Your seed pouch"}>
-            {pouch.map((kind, i) => (
-              <button
-                key={`${i}-${kind}`}
-                type="button"
-                role="radio"
-                aria-checked={packet === i}
-                className={`orchard-packet${packet === i ? " is-chosen" : ""}`}
-                disabled={!myTurn || !!pending}
-                onClick={() => { setProblem(""); if (packet !== i) touch("page"); setPacket(packet === i ? null : i); }}
-              >
-                <TreeFigure kind={kind} size={34} grown={kind === "hive" ? 0 : 2} />
-                <span>{TREE_NAME[kind]}</span>
-              </button>
-            ))}
-            <span className="orchard-bag">{hillside.bag} in the bag</span>
-          </div>
-        )}
-        {myTurn && !pending && (
-          <div className="orchard-preview" aria-live="polite">
-            {!tree && <p className="half-note">Choose a seed packet, then an empty mound.</p>}
-            {tree && pickedOk === null && <p className="half-note">Now choose an empty mound for the {TREE_NAME[tree].toLowerCase()}.</p>}
-            {tree && pickedOk !== null && look && (
-              <>
-                <ul>{previewLines(hillside, tree, look).map((line, i) => <li key={i}>{line}</li>)}</ul>
-                <button className="flame-button" type="button" disabled={nodeDown} onClick={plant}>Plant the {TREE_NAME[tree].toLowerCase()}</button>
-                {!practice && <p className="fallback-note">Or plant on <a href={transactionLink(config, pathsOk.hillside, "Plant", { runID: run, packet: String(packet), mound: String(pickedOk) })}>gnoweb</a>.</p>}
-              </>
-            )}
-          </div>
-        )}
-        {seat && stage === "orchard" && left !== null && left <= 0 && (
-          <button className="quiet-button" type="button" disabled={nodeDown} onClick={() => signMain(pathsOk.hillside, "Settle", [run, ""], "Record the end", [["Run", run], ["Reason", "The block budget has passed."]], { runID: run, reason: "" })}>Record the end</button>
-        )}
-        {!practice && seat && needsResult && (
-          <div className="duel-actions">
-            <button className="flame-button" type="button" disabled={nodeDown} onClick={() => signMain(pathsOk.vault, "OpenVault", [run], "Record the ending", [["Run", run], ["Harvest", String(hillside.harvest)]], { runID: run })}>Record the ending in the book</button>
-            <p className="half-note">Either of you can record it. An ended run stays off the board.</p>
-          </div>
-        )}
-        {!practice && seat && stage === "finale" && (
-          <div className="duel-actions">
-            <button className="flame-button" type="button" disabled={nodeDown} onClick={() => signMain(pathsOk.vault, "OpenVault", [run], "Record the harvest", [["Run", run], ["Harvest", String(hillside.harvest)]], { runID: run })}>Record the harvest</button>
-            <p className="half-note">Either of you can record it. It writes your harvest in the book.</p>
-          </div>
-        )}
-        {!practice && seat && (stage === "guest" || stage === "complete") && guests.filter((guest) => !entered.has(guest.path)).map((guest) => (
-          <button key={guest.path} className="flame-button" type="button" disabled={nodeDown} onClick={() => signMain(guest.path, "Enter", [lobby, run], "Enter the guest room", [["Run", run], ["Room", guest.title || guest.path], ["Publisher", guest.path.split("/")[2] ?? ""], ["Target", guest.path]], { lobby, runID: run })}>Enter {guest.title || "the guest room"}</button>
-        ))}
-        {problem && <p className="field-error" role="alert">{problem}</p>}
-      </div>
-
-      {hillside.reports.length > 0 && (
-        <ol className="orchard-log" aria-label="Season log" reversed>
-          {hillside.reports.map((report, k) => ({ report, k })).reverse().map(({ report, k }) => (
-            <li key={k}><b>Season {k + 1}</b> {report}</li>
-          ))}
-        </ol>
-      )}
-      {!practice && <p><a className="fallback-link" href={realmLink(config, pathsOk.hillside, run)}>The hillside on gnoweb</a></p>}
+        ) : null}
+        top={bar(viewer === "a" ? "b" : "a")}
+        bottom={bar(viewer)}
+        stage={stageView}
+        panelLabel="The hillside"
+        panel={<>
+          <GameStatus title={status.title} note={[status.note, budgetNote].filter(Boolean).join(" ") || undefined} tone={status.tone} />
+          {!docked && planting}
+          <section className="game-box" aria-label="The year">
+            <h3>{stage === "orchard" ? `Season ${season} of 8 · ${YEAR[yearPart(season)]}` : "The year is over"}</h3>
+            <dl className="orchard-facts">
+              <div><dt>Harvest</dt><dd>{hillside.harvest}</dd></div>
+              <div><dt>In the bag</dt><dd>{hillside.bag}</dd></div>
+              {left !== null && stage === "orchard" && <div><dt>Budget</dt><dd>{left > 0 ? `${left} blocks` : "passed"}</dd></div>}
+            </dl>
+          </section>
+          {seat && stage === "orchard" && left !== null && left <= 0 && (
+            <div className="game-actions">
+              <button className="quiet-button" type="button" disabled={nodeDown} onClick={() => signMain(pathsOk.hillside, "Settle", [run, ""], "Record the end", [["Run", run], ["Reason", "The block budget has passed."]], { runID: run, reason: "" })}>Record the end</button>
+            </div>
+          )}
+          {!practice && seat && needsResult && (
+            <div className="game-actions">
+              <button className="flame-button" type="button" disabled={nodeDown} onClick={() => signMain(pathsOk.vault, "OpenVault", [run], "Record the ending", [["Run", run], ["Harvest", String(hillside.harvest)]], { runID: run })}>Record the ending in the book</button>
+              <p className="half-note">Either of you can record it. An ended run stays off the board.</p>
+            </div>
+          )}
+          {!practice && seat && stage === "finale" && (
+            <div className="game-actions">
+              <button className="flame-button" type="button" disabled={nodeDown} onClick={() => signMain(pathsOk.vault, "OpenVault", [run], "Record the harvest", [["Run", run], ["Harvest", String(hillside.harvest)]], { runID: run })}>Record the harvest</button>
+              <p className="half-note">Either of you can record it. It writes your harvest in the book.</p>
+            </div>
+          )}
+          {!practice && seat && (stage === "guest" || stage === "complete") && guests.some((guest) => !entered.has(guest.path)) && (
+            <div className="game-actions">
+              {guests.filter((guest) => !entered.has(guest.path)).map((guest) => (
+                <button key={guest.path} className="flame-button" type="button" disabled={nodeDown} onClick={() => signMain(guest.path, "Enter", [lobby, run], "Enter the guest room", [["Run", run], ["Room", guest.title || guest.path], ["Publisher", guest.path.split("/")[2] ?? ""], ["Target", guest.path]], { lobby, runID: run })}>Enter {guest.title || "the guest room"}</button>
+              ))}
+            </div>
+          )}
+          {problem && !planting && <p className="field-error" role="alert">{problem}</p>}
+          <Chronicle items={hillside.reports.map((report, k) => ({ key: String(k), text: `Season ${k + 1}: ${report}` })).reverse()} limit={8} />
+          {!practice && <p><a className="fallback-link" href={realmLink(config, pathsOk.hillside, run)}>The hillside on gnoweb</a></p>}
+        </>}
+      />
     </div>
   );
 }
